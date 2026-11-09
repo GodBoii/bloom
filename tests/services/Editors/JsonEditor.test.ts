@@ -59,6 +59,75 @@ describe("JsonEditor", () => {
     expect(await Bun.file(content.tmp).text()).toBe(sourceText);
   });
 
+  test("gets and sets fields in memory without changing files", async () => {
+    const sourceText = '{"enabled":true,"port":3000}';
+    const source = await createSource("config.json", sourceText);
+    const content = track(await editor.clone(source));
+
+    expect(content.get("enabled")).toBe(true);
+    expect(content.get("missing")).toBeUndefined();
+
+    content.set("enabled", false).set("port", 4000);
+
+    expect(content.get("enabled")).toBe(false);
+    expect(content.get("port")).toBe(4000);
+    expect(await Bun.file(source).text()).toBe(sourceText);
+    expect(await Bun.file(content.tmp).text()).toBe(sourceText);
+  });
+
+  test("gets and sets nested object and array values", async () => {
+    const source = await createSource(
+      "config.json",
+      JSON.stringify({
+        compilerOptions: { strict: true },
+        servers: [{ port: 3000 }],
+        "feature.flags": { enabled: true },
+      }),
+    );
+    const content = track(await editor.clone(source));
+
+    expect(content.get("compilerOptions.strict")).toBe(true);
+    expect(content.get(["servers", 0, "port"])).toBe(3000);
+    expect(content.get(["feature.flags", "enabled"])).toBe(true);
+
+    content
+      .set("compilerOptions.strict", false)
+      .set(["servers", 0, "port"], 4000)
+      .set(["logging", "level"], "debug");
+
+    expect(content.get("compilerOptions.strict")).toBe(false);
+    expect(content.get(["servers", 0, "port"])).toBe(4000);
+    expect(content.get("logging.level")).toBe("debug");
+  });
+
+  test("applies in-memory data to a destination file", async () => {
+    const sourceText = `{
+      // This comment exists only in the original snapshot.
+      "enabled": true,
+    }`;
+    const source = await createSource("config.jsonc", sourceText);
+    const destination = join(fixtureDirectory, "applied.json");
+    const content = track(await editor.clone(source));
+
+    content.set("enabled", false).set("port", 4000);
+    await content.apply(destination);
+
+    expect(JSON.parse(await Bun.file(destination).text())).toEqual({
+      enabled: false,
+      port: 4000,
+    });
+    expect(await Bun.file(source).text()).toBe(sourceText);
+    expect(await Bun.file(content.tmp).text()).toBe(sourceText);
+  });
+
+  test("rejects field access when the JSON root is not an object", async () => {
+    const source = await createSource("config.json", "[1, 2, 3]");
+    const content = track(await editor.clone(source));
+
+    expect(() => content.get("0")).toThrow(TypeError);
+    expect(() => content.set("0", 4)).toThrow(TypeError);
+  });
+
   test("sanitizes a custom application name", async () => {
     const source = await createSource("config.json", "{}");
 
@@ -97,7 +166,7 @@ describe("JsonEditor", () => {
     const workingDirectory = join(tmpdir(), "bloom");
     const filesBefore = new Set(await readdir(workingDirectory));
 
-    expect(editor.clone(source, app)).rejects.toThrow();
+    await expect(editor.clone(source, app)).rejects.toThrow();
 
     const filesAfter = await readdir(workingDirectory);
     const createdFiles = filesAfter.filter((file) => !filesBefore.has(file));
