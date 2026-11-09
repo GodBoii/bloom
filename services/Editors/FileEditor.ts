@@ -12,7 +12,10 @@ import type { FileContent } from "../../models/Contents/FileContent";
  * @typeParam U The parsed data represented by the file content.
  * @typeParam T The format-specific {@link FileContent} implementation.
  */
-export abstract class FileEditor<U, T extends FileContent<U>> {
+export abstract class FileEditor<
+  U,
+  T extends FileContent<U, any, any>,
+> {
 
   /**
    * Parses a source file and creates a temporary working copy of its snapshot.
@@ -31,7 +34,7 @@ export abstract class FileEditor<U, T extends FileContent<U>> {
     const content = await this.parse(source, app);
 
     try {
-      await Bun.write(content.tmp, await content.snapshot);
+      await Bun.write(content.tmp, content.snapshot);
     } catch (error) {
       await content.cleanup().catch(() => undefined);
       throw error;

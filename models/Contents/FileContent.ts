@@ -10,9 +10,11 @@ import type { FileExtensions } from "../FileExtensions";
  * Format-specific content classes extend this type with operations on their
  * parsed data. The base class owns common working-file lifecycle operations.
  *
- * @typeParam T The parsed data represented by the content object.
+ * @typeParam TData The parsed data represented by the content object.
+ * @typeParam TPath The field-path format supported by the content type.
+ * @typeParam TValue The value type returned and accepted by field operations.
  */
-export abstract class FileContent<T> {
+export abstract class FileContent<TData, TPath = string, TValue = unknown> {
   /** The time at which this content object was created. */
   public readonly createdAt = Date.now();
 
@@ -27,21 +29,7 @@ export abstract class FileContent<T> {
    */
   public readonly snapshot: ArrayBuffer;
 
-  /**
-   * Creates parsed-content metadata without writing the temporary working file.
-   *
-   * The editor must provide the same source snapshot it parsed. The clone
-   * operation later writes those validated bytes to {@link tmp}.
-   *
-   * @param name A display name used to identify temporary and backup files.
-   * @param data The parsed, format-specific file data.
-   * @param snapshot The captured source bytes represented by `data`.
-   */
-  protected constructor(
-    name: string,
-    public data: T,
-    snapshot: ArrayBuffer,
-  ) {
+  protected constructor(name: string, public data: TData, snapshot: ArrayBuffer) {
     this.name = FileContent.sanitize(name);
     this.tmp = this.path("tmp");
     this.snapshot = snapshot;
@@ -50,6 +38,53 @@ export abstract class FileContent<T> {
   private get file(): BunFile {
     return Bun.file(this.tmp);
   }
+
+  /**
+   * Gets a value from the parsed data held in memory.
+   *
+   * Implementations define their own path syntax and do not access the
+   * filesystem while resolving a value.
+   *
+   * @param path The format-specific path of the value to retrieve.
+   * @returns The current value, or `undefined` when the path is not present.
+   *
+   * @example
+   * ```ts
+   * const enabled = content.get("enabled");
+   * ```
+   */
+  public abstract get(path: TPath): TValue | undefined;
+
+  /**
+   * Updates parsed data in memory without modifying a file.
+   *
+   * Changes remain in memory until {@link apply} is called.
+   *
+   * @param path The format-specific path to create or replace.
+   * @param value The value to assign.
+   * @returns This content object, allowing chained updates.
+   *
+   * @example
+   * ```ts
+   * content.set("enabled", true).set("port", 4000);
+   * ```
+   */
+  public abstract set(path: TPath, value: TValue): this;
+
+  /**
+   * Serializes the current in-memory data to a destination file.
+   *
+   * Implementations control the output format. Calling this method is the
+   * explicit persistence boundary for changes made through {@link set}.
+   *
+   * @param file The path or Bun file to overwrite with the current data.
+   *
+   * @example
+   * ```ts
+   * await content.apply("config.generated.json");
+   * ```
+   */
+  public abstract apply(file: BunFile | string): Promise<void>;
 
   /**
    * Deletes the temporary working file if it exists.
