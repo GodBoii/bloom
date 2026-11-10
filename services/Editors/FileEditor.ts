@@ -1,7 +1,10 @@
 import { type BunFile } from "bun";
 import { basename } from "node:path";
-import { UNKNOWN_FILE } from "../../constants/files";
 import type { FileContent } from "../../models/Contents/FileContent";
+import {
+  fileFromPath,
+  UNKNOWN_FILE_NAME,
+} from "../../utils/file";
 
 /**
  * Coordinates format-specific validation and creation of temporary working files.
@@ -24,13 +27,14 @@ export abstract class FileEditor<
    * stores that snapshot on the returned content object. Only after parsing
    * succeeds are those same bytes written to the temporary working file.
    *
-   * @param path The path of the source file to clone.
+   * @param path The source path to clone. A leading `~` path segment resolves
+   * to the current user's home directory.
    * @param app An optional application name used in the working filename.
    * @returns The parsed content associated with the temporary working copy.
    * @throws If the source cannot be read or parsed, or the copy cannot be written.
    */
   public async clone(path: string, app?: string): Promise<T> {
-    const source = Bun.file(path);
+    const source = fileFromPath(path);
     const content = await this.parse(source, app);
 
     try {
@@ -70,6 +74,6 @@ export abstract class FileEditor<
    */
   protected name(file: BunFile, app?: string): string {
     const source = file.name ? basename(file.name) : "";
-    return app?.trim() || source || UNKNOWN_FILE;
+    return app?.trim() || source || UNKNOWN_FILE_NAME;
   }
 }

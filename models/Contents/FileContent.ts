@@ -1,8 +1,10 @@
 import { randomUUIDv7, type BunFile } from "bun";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UNKNOWN_FILE } from "../../constants/files";
-import type { FileExtensions } from "../FileExtensions";
+import {
+  sanitizeFileName,
+  type FileExtension,
+} from "../../utils/file";
 
 /**
  * Holds parsed data, the validated source snapshot, and temporary-file metadata.
@@ -30,7 +32,7 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown> {
   public readonly snapshot: ArrayBuffer;
 
   protected constructor(name: string, public data: TData, snapshot: ArrayBuffer) {
-    this.name = FileContent.sanitize(name);
+    this.name = sanitizeFileName(name);
     this.tmp = this.path("tmp");
     this.snapshot = snapshot;
   }
@@ -40,20 +42,27 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown> {
   }
 
   /**
-   * Gets a value from the parsed data held in memory.
+   * Reads parsed data held in memory without accessing the filesystem.
    *
-   * Implementations define their own path syntax and do not access the
-   * filesystem while resolving a value.
+   * Omitting `path` returns the complete parsed document. When a path is
+   * provided, implementations resolve it using their format-specific path
+   * syntax and return the matching value.
    *
-   * @param path The format-specific path of the value to retrieve.
-   * @returns The current value, or `undefined` when the path is not present.
+   * @param path An optional format-specific path to a value.
+   * @returns The complete parsed data when `path` is omitted, the value at the
+   * path when it exists, or `undefined` when the path is not present.
    *
-   * @example
+   * @example Read the complete document.
    * ```ts
-   * const enabled = content.get("enabled");
+   * const data = content.read();
+   * ```
+   *
+   * @example Read one value.
+   * ```ts
+   * const enabled = content.read("enabled");
    * ```
    */
-  public abstract get(path: TPath): TValue | undefined;
+  public abstract read(path?: TPath): TData | TValue | undefined;
 
   /**
    * Updates parsed data in memory without modifying a file.
@@ -125,20 +134,10 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown> {
    * @param ext The lifecycle-specific extension for the generated file.
    * @returns An absolute path containing the content name and a UUID.
    */
-  private path(ext: FileExtensions): string {
+  private path(ext: FileExtension): string {
     return join(
       tmpdir(),
       `bloom/${this.name}.${randomUUIDv7()}.${ext}`,
     );
-  }
-
-  /**
-   * Converts an arbitrary display name into a safe filename component.
-   *
-   * @param value The display name to sanitize.
-   * @returns A non-empty filename component containing only safe characters.
-   */
-  private static sanitize(value: string): string {
-    return value.trim().replace(/[^a-zA-Z0-9._-]/g, "-") || UNKNOWN_FILE;
   }
 }

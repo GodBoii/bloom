@@ -1,4 +1,6 @@
 import type { BunFile } from "bun";
+import { getProperty, parsePath, setProperty } from "dot-prop";
+import { fileFromPath } from "../../utils/file";
 import { FileContent } from "./FileContent";
 
 /** A value that can be represented by valid JSON. */
@@ -27,35 +29,38 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
   }
 
   /**
-   * Gets a value from the in-memory JSON object.
+   * Reads the complete in-memory JSON document or a value at a given path.
    *
-   * String paths use dot notation, such as `compilerOptions.strict`. Use an
-   * array path when a key contains a dot or when traversing an array, such as
-   * `["servers", 0, "port"]`. This method does not access the working file.
+   * Omit `path` to return all parsed data. String paths use dot notation, such
+   * as `compilerOptions.strict`. Use an array path when a key contains a dot or
+   * when traversing an array, such as `["servers", 0, "port"]`. This method
+   * never reads from the source or working file.
    *
-   * @param path The top-level field or nested path to retrieve.
-   * @returns The current value, or `undefined` when the path is not present.
-   * @throws If the path is empty or the JSON document root is not an object.
+   * @param path An optional top-level field or nested path to retrieve.
+   * @returns The complete document when `path` is omitted, the current value
+   * when the path exists, or `undefined` when it is not present.
+   * @throws If the supplied path is empty or the JSON document root is not an
+   * object.
+   *
+   * @example Read the complete JSON document.
+   * ```ts
+   * const data = content.read();
+   * ```
    *
    * @example Read an object field with dot notation.
    * ```ts
-   * const strict = content.get("compilerOptions.strict");
+   * const strict = content.read("compilerOptions.strict");
    * ```
    *
    * @example Read an array value with an explicit path.
    * ```ts
-   * const port = content.get(["servers", 0, "port"]);
+   * const port = content.read(["servers", 0, "port"]);
    * ```
    */
-  public override get(path: JsonPath): JsonValue | undefined {
-    let current: JsonValue | undefined = this.object();
+  public override read(path?: JsonPath): JsonValue | undefined {
+    if (path === undefined) return this.data;
 
-    for (const segment of this.segments(path)) {
-      current = this.child(current, segment);
-      if (current === undefined) return undefined;
-    }
-
-    return current;
+    return getProperty(this.object(), this.segments(path));
   }
 
   /**
@@ -85,28 +90,33 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
    * ```
    */
   public override set(path: JsonPath, value: JsonValue): this {
+    const data = this.object();
     const segments = this.segments(path);
-    let current: JsonObject | JsonValue[] = this.object();
 
-    for (let index = 0; index < segments.length - 1; index++) {
+    for (let index = 0; index < segments.length; index++) {
+      const prefix = segments.slice(0, index);
+      const parent = index === 0
+        ? data
+        : getProperty(data, prefix) as JsonValue | undefined;
       const segment = segments[index]!;
-      let next = this.child(current, segment);
 
-      if (next === undefined) {
-        next = typeof segments[index + 1] === "number" ? [] : {};
-        this.assign(current, segment, next);
+      if (Array.isArray(parent) && !this.validArrayIndex(segment)) {
+        throw new TypeError(`'${segment}' is not a valid array index.`);
       }
 
-      if (!this.container(next)) {
+      if (index === segments.length - 1) continue;
+
+      const currentPath = [...prefix, segment];
+      const current = getProperty(data, currentPath) as JsonValue | undefined;
+
+      if (current !== undefined && !this.container(current)) {
         throw new TypeError(
-          `Cannot traverse non-container value at '${segments.slice(0, index + 1).join(".")}'.`,
+          `Cannot traverse non-container value at '${currentPath.join(".")}'.`,
         );
       }
-
-      current = next;
     }
 
-    this.assign(current, segments.at(-1)!, value);
+    setProperty(data, segments, value);
     return this;
   }
 
@@ -133,14 +143,15 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
    * ```
    */
   public override async apply(file: BunFile | string): Promise<void> {
+    const destination = typeof file === "string" ? fileFromPath(file) : file;
     const serialized = `${JSON.stringify(this.data, null, 2)}\n`;
-    await Bun.write(file, serialized);
+
+    await Bun.write(destination, serialized);
   }
 
-  /** Normalizes a field or nested path into traversable segments. */
+  /** Normalizes and validates a path using `dot-prop` path semantics. */
   private segments(path: JsonPath): JsonPathSegment[] {
-    const segments = typeof path === "string" ? path.split(".") : [...path];
-
+    const segments = typeof path === "string" ? parsePath(path) : [...path];
     if (segments.length === 0 || segments.some((segment) => segment === "")) {
       throw new TypeError("JSON paths cannot be empty.");
     }
@@ -148,45 +159,11 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
     return segments;
   }
 
-  /** Returns a child value from an object or array container. */
-  private child(
-    value: JsonValue | undefined,
-    segment: JsonPathSegment,
-  ): JsonValue | undefined {
-    if (Array.isArray(value)) {
-      const index = this.arrayIndex(segment);
-      return index === undefined ? undefined : value[index];
-    }
-
-    return this.isObject(value) ? value[String(segment)] : undefined;
-  }
-
-  /** Assigns a value to an object field or array index. */
-  private assign(
-    container: JsonObject | JsonValue[],
-    segment: JsonPathSegment,
-    value: JsonValue,
-  ): void {
-    if (Array.isArray(container)) {
-      const index = this.arrayIndex(segment);
-      if (index === undefined) {
-        throw new TypeError(`'${segment}' is not a valid array index.`);
-      }
-
-      container[index] = value;
-      return;
-    }
-
-    container[String(segment)] = value;
-  }
-
-  /** Converts a path segment into a non-negative array index. */
-  private arrayIndex(segment: JsonPathSegment): number | undefined {
-    if (typeof segment === "number") {
-      return Number.isInteger(segment) && segment >= 0 ? segment : undefined;
-    }
-
-    return /^(0|[1-9]\d*)$/.test(segment) ? Number(segment) : undefined;
+  /** Determines whether a path segment is a supported array index. */
+  private validArrayIndex(segment: JsonPathSegment): boolean {
+    return typeof segment === "number"
+      && Number.isInteger(segment)
+      && segment >= 0;
   }
 
   /** Determines whether a JSON value can contain child values. */
