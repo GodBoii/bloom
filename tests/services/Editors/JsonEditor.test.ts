@@ -1,10 +1,48 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonContent } from "../../../models/Contents/JsonContent";
 import { JsonEditor } from "../../../services/Editors/JsonEditor";
+import {
+  fileFromPath,
+  resolveFilePath,
+  sanitizeFileName,
+  UNKNOWN_FILE_NAME,
+} from "../../../utils/file";
+
+describe("file utilities", () => {
+  test("expands standalone home-directory prefixes", () => {
+    expect(resolveFilePath("~")).toBe(homedir());
+    expect(resolveFilePath("~/config.json")).toBe(
+      `${homedir()}/config.json`,
+    );
+    expect(resolveFilePath("~\\config.json")).toBe(
+      `${homedir()}\\config.json`,
+    );
+  });
+
+  test("leaves embedded and named-user tildes unchanged", () => {
+    expect(resolveFilePath("/tmp/config~old.json")).toBe(
+      "/tmp/config~old.json",
+    );
+    expect(resolveFilePath("~other/config.json")).toBe(
+      "~other/config.json",
+    );
+  });
+
+  test("creates lazy Bun file handles for resolved paths", () => {
+    expect(fileFromPath("~/config.json").name).toBe(
+      `${homedir()}/config.json`,
+    );
+  });
+
+  test("sanitizes file names and provides a fallback", () => {
+    expect(sanitizeFileName(" bloom app/config ")).toBe("bloom-app-config");
+    expect(sanitizeFileName("   ")).toBe(UNKNOWN_FILE_NAME);
+  });
+});
 
 describe("JsonEditor", () => {
   const editor = new JsonEditor();
@@ -45,6 +83,27 @@ describe("JsonEditor", () => {
     expect(await Bun.file(content.tmp).text()).toBe(sourceText);
   });
 
+  test("reads the complete document when no path is provided", async () => {
+    const source = await createSource(
+      "config.json",
+      '{"name":"bloom","nested":{"enabled":true}}',
+    );
+    const content = track(await editor.clone(source));
+
+    expect(content.read()).toEqual({
+      name: "bloom",
+      nested: { enabled: true },
+    });
+  });
+
+  test("rejects empty read paths", async () => {
+    const source = await createSource("config.json", "{}");
+    const content = track(await editor.clone(source));
+
+    expect(() => content.read("")).toThrow("JSON paths cannot be empty.");
+    expect(() => content.read([])).toThrow("JSON paths cannot be empty.");
+  });
+
   test("preserves comments while parsing JSONC", async () => {
     const sourceText = `{
       // Comments remain in the working copy.
@@ -64,13 +123,13 @@ describe("JsonEditor", () => {
     const source = await createSource("config.json", sourceText);
     const content = track(await editor.clone(source));
 
-    expect(content.get("enabled")).toBe(true);
-    expect(content.get("missing")).toBeUndefined();
+    expect(content.read("enabled")).toBe(true);
+    expect(content.read("missing")).toBeUndefined();
 
     content.set("enabled", false).set("port", 4000);
 
-    expect(content.get("enabled")).toBe(false);
-    expect(content.get("port")).toBe(4000);
+    expect(content.read("enabled")).toBe(false);
+    expect(content.read("port")).toBe(4000);
     expect(await Bun.file(source).text()).toBe(sourceText);
     expect(await Bun.file(content.tmp).text()).toBe(sourceText);
   });
@@ -86,18 +145,44 @@ describe("JsonEditor", () => {
     );
     const content = track(await editor.clone(source));
 
-    expect(content.get("compilerOptions.strict")).toBe(true);
-    expect(content.get(["servers", 0, "port"])).toBe(3000);
-    expect(content.get(["feature.flags", "enabled"])).toBe(true);
+    expect(content.read("compilerOptions.strict")).toBe(true);
+    expect(content.read(["servers", 0, "port"])).toBe(3000);
+    expect(content.read(["feature.flags", "enabled"])).toBe(true);
 
     content
       .set("compilerOptions.strict", false)
       .set(["servers", 0, "port"], 4000)
       .set(["logging", "level"], "debug");
 
-    expect(content.get("compilerOptions.strict")).toBe(false);
-    expect(content.get(["servers", 0, "port"])).toBe(4000);
-    expect(content.get("logging.level")).toBe("debug");
+    expect(content.read("compilerOptions.strict")).toBe(false);
+    expect(content.read(["servers", 0, "port"])).toBe(4000);
+    expect(content.read("logging.level")).toBe("debug");
+  });
+
+  test("rejects invalid array indexes while setting values", async () => {
+    const source = await createSource(
+      "config.json",
+      '{"servers":[{"port":3000}]}',
+    );
+    const content = track(await editor.clone(source));
+
+    expect(() => content.set(["servers", -1, "port"], 4000)).toThrow(
+      "'-1' is not a valid array index.",
+    );
+    expect(content.read(["servers", 0, "port"])).toBe(3000);
+  });
+
+  test("does not replace primitive values while traversing a set path", async () => {
+    const source = await createSource(
+      "config.json",
+      '{"logging":"disabled"}',
+    );
+    const content = track(await editor.clone(source));
+
+    expect(() => content.set("logging.level", "debug")).toThrow(
+      "Cannot traverse non-container value at 'logging'.",
+    );
+    expect(content.read("logging")).toBe("disabled");
   });
 
   test("applies in-memory data to a destination file", async () => {
@@ -107,24 +192,32 @@ describe("JsonEditor", () => {
     }`;
     const source = await createSource("config.jsonc", sourceText);
     const destination = join(fixtureDirectory, "applied.json");
+    const bunDestination = Bun.file(
+      join(fixtureDirectory, "applied-with-bun-file.json"),
+    );
     const content = track(await editor.clone(source));
 
     content.set("enabled", false).set("port", 4000);
     await content.apply(destination);
+    await content.apply(bunDestination);
 
-    expect(JSON.parse(await Bun.file(destination).text())).toEqual({
+    const expected = {
       enabled: false,
       port: 4000,
-    });
+    };
+
+    expect(JSON.parse(await Bun.file(destination).text())).toEqual(expected);
+    expect(JSON.parse(await bunDestination.text())).toEqual(expected);
     expect(await Bun.file(source).text()).toBe(sourceText);
     expect(await Bun.file(content.tmp).text()).toBe(sourceText);
   });
 
-  test("rejects field access when the JSON root is not an object", async () => {
+  test("reads an array document but rejects path access on it", async () => {
     const source = await createSource("config.json", "[1, 2, 3]");
     const content = track(await editor.clone(source));
 
-    expect(() => content.get("0")).toThrow(TypeError);
+    expect(content.read()).toEqual([1, 2, 3]);
+    expect(() => content.read("0")).toThrow(TypeError);
     expect(() => content.set("0", 4)).toThrow(TypeError);
   });
 
