@@ -1,5 +1,10 @@
 # bloom
 
+## Architecture
+
+- [Config editing strategy](docs/config-editing-strategy.md) compares the current
+  file-content lifecycle with a phased, bounded-concurrency transaction model.
+
 To install dependencies:
 
 ```bash
