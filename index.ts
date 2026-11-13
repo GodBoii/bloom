@@ -1,11 +1,13 @@
 import { JsonEditor } from "./services/Editors/JsonEditor";
+import * as fh from "./utils/file";
 
-const CONFIG_PATH = "config.json";
-const clone = await new JsonEditor().clone(CONFIG_PATH);
+await fh.init();
+
+const clone = await new JsonEditor().clone(fh.CONFIG_PATH);
 const content = clone.read();
 
 try {
-  console.log(content);
+    console.log(content);
 } finally {
-  await clone.cleanup();
+    await clone.cleanup();
 }
