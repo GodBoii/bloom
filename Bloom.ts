@@ -24,10 +24,10 @@ export class Bloom {
     }
 
     public async readConfig() {
-        try {
-            console.log(this._config.read());
-        } finally {
-            await this._config.cleanup();
-        }
+        console.log(this._config.read());
+    }
+
+    public async clean() {
+        await this._config.cleanup();
     }
 }

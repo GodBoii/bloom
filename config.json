@@ -1,6 +1,6 @@
 {
     "font": "SF Mono",
-    "apps": [
+    "petals": [
         {
             "name": "zed",
             "path": "~/.config/zed/settings.json",

@@ -47,12 +47,32 @@ describe("Bloom CLI", () => {
         expect(result.stdout.trim()).toBe("config.json");
     });
 
-    test.each(["--peek", "-p"])("prints config with %s without launching the editor", async (flag) => {
+    test("prints config with --peek without launching the editor", async () => {
         await Bun.write(join(cwd, "config.json"), '{"font":"CLI test font"}');
-        const result = await runCli([flag], { VISUAL: "false" });
+        const result = await runCli(["--peek"], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toContain("CLI test font");
+        expect(result.stderr).toBe("");
+    });
+
+    test.each(["--petals", "-p"])("lists only petals with %s", async (flag) => {
+        await Bun.write(join(cwd, "config.json"), '{"font":"CLI test font","petals":["test-editor"]}');
+        const result = await runCli([flag], { VISUAL: "false" });
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("test-editor");
+        expect(result.stdout).not.toContain("CLI test font");
+        expect(result.stderr).toBe("");
+    });
+
+    test("runs both config actions when both flags are set", async () => {
+        await Bun.write(join(cwd, "config.json"), '{"font":"CLI test font","petals":["test-editor"]}');
+        const result = await runCli(["--peek", "--petals"], { VISUAL: "false" });
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("CLI test font");
+        expect(result.stdout.match(/test-editor/g)).toHaveLength(2);
         expect(result.stderr).toBe("");
     });
 

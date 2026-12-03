@@ -29,19 +29,36 @@ const argv = hideBin(process.argv);
 
 await yargs(argv)
     .scriptName("bloom")
-    .option("peek", {
-        alias: "p",
-        type: "boolean",
-        default: false,
-        describe: "Print the current configuration without opening an editor",
-    })
-    .command("$0", "Open the configuration in your editor", {},
-        async (args) => {
-            if (!args.peek) return await openInCodeEditor();
+    .command(
+        "$0",
+        "Open the configuration in your editor",
+        (cmd) => cmd
+            .option("peek", {
+                type: "boolean",
+                describe: "Print the current configuration",
+            })
+            .option("petals", {
+                alias: "p",
+                type: "boolean",
+                describe: "List the apps linked to Bloom",
+            }),
+        async ({ peek, petals }) => {
+            const actions = [
+                { enabled: peek, run: (app: Bloom) => app.readConfig() },
+                { enabled: petals, run: (app: Bloom) => console.log(app.config.read("petals")) },
+            ];
+            const selected = actions.filter(({ enabled }) => enabled);
+
+            if (selected.length === 0) return await openInCodeEditor();
 
             const app = await Bloom.create();
-            await app.readConfig();
-        }
+
+            try {
+                selected.forEach(({ run }) => run(app));
+            } finally {
+                await app.clean();
+            }
+        },
     )
     .strict()
     .help()
