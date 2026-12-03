@@ -50,6 +50,24 @@ export function sanitizeFileName(value: string): string {
     return value.trim().replace(/[^a-zA-Z0-9._-]/g, "-") || UNKNOWN_FILE_NAME;
 }
 
+/** Opens the original config in the user's editor and waits for it to exit. */
+export async function openInCodeEditor(path: string = CONFIG_PATH): Promise<void> {
+    const editor = process.env.VISUAL?.trim() || process.env.EDITOR?.trim();
+    if (!editor)
+        throw new Error("Set VISUAL or EDITOR to an editor executable, such as nano.");
+
+    const editorArgs = Bun.which(editor) ? [editor] : editor.split(/\s+/);
+    const child = Bun.spawn([...editorArgs, path], {
+        stdin: "inherit",
+        stdout: "inherit",
+        stderr: "inherit",
+    });
+
+    const exitCode = await child.exited;
+    if (exitCode !== 0)
+        throw new Error(`Editor ${editor} exited with code ${exitCode}.`);
+}
+
 /** Ensures Bloom's temporary directory exists. */
 export async function init(): Promise<void> {
     await mkdir(BLOOM_TEMP_PATH, { recursive: true });
