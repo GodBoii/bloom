@@ -1,12 +1,13 @@
 {
     "font": "SF Mono",
-    "apps": {
-        "Zed": {
+    "apps": [
+        {
+            "name": "zed",
             "path": "~/.config/zed/settings.json",
             "fonts": [
                 "ui_font_family",
                 "buffer_font_family"
             ]
         }
-    }
+    ]
 }
