@@ -1,5 +1,10 @@
 import type { BunFile } from "bun";
 import { getProperty, parsePath, setProperty } from "dot-prop";
+import {
+    applyEdits,
+    modify,
+    type FormattingOptions,
+} from "jsonc-parser";
 import { fileFromPath } from "../../utils/file";
 import { FileContent } from "./FileContent";
 
@@ -20,6 +25,11 @@ export type JsonPath = string | readonly JsonPathSegment[];
  * Represents validated JSON data, its source snapshot, and its working file.
  */
 export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
+    private readonly mutations: Array<{
+        path: JsonPathSegment[];
+        value: JsonValue;
+    }> = [];
+
     public constructor(
         name: string,
         data: JsonValue,
@@ -119,16 +129,17 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
         }
 
         setProperty(data, segments, value);
+        this.mutations.push({ path: segments, value });
         return this;
     }
 
     /**
-     * Serializes the current in-memory data to a destination file.
+     * Applies in-memory field changes to a destination file.
      *
-     * The destination is written as formatted standard JSON. JSONC comments from
-     * the original snapshot are not represented in `data` and are not preserved.
-     * Neither the original snapshot nor the temporary working file is modified
-     * unless that file is explicitly supplied as the destination.
+     * Changes are replayed against the original snapshot so JSONC comments and
+     * unrelated formatting remain intact. Neither the original snapshot nor the
+     * temporary working file is modified unless explicitly supplied as the
+     * destination.
      *
      * @param file The path or Bun file to overwrite with the current data.
      * @throws If the destination cannot be written.
@@ -146,9 +157,29 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
      */
     public override async apply(file: BunFile | string): Promise<void> {
         const destination = typeof file === "string" ? fileFromPath(file) : file;
-        const serialized = `${JSON.stringify(this.data, null, 2)}\n`;
+        let serialized = new TextDecoder().decode(this.snapshot);
+        const formattingOptions = this.formattingOptions(serialized);
+
+        for (const mutation of this.mutations) {
+            serialized = applyEdits(
+                serialized,
+                modify(serialized, mutation.path, mutation.value, { formattingOptions }),
+            );
+        }
 
         await Bun.write(destination, serialized);
+    }
+
+    /** Detects the source's indentation and line-ending style for inserted values. */
+    private formattingOptions(source: string): FormattingOptions {
+        const indentation = source.match(/^[ \t]+(?=["}])/m)?.[0];
+        const usesTabs = indentation?.includes("\t") ?? false;
+
+        return {
+            insertSpaces: !usesTabs,
+            tabSize: usesTabs ? 1 : indentation?.length ?? 4,
+            eol: source.includes("\r\n") ? "\r\n" : "\n",
+        };
     }
 
     /** Normalizes and validates a path using `dot-prop` path semantics. */

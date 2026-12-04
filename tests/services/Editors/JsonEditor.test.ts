@@ -1,3 +1,4 @@
+import { JSONC } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -225,9 +226,13 @@ describe("JsonEditor", () => {
             enabled: false,
             port: 4000,
         };
+        const destinationText = await Bun.file(destination).text();
+        const bunDestinationText = await bunDestination.text();
 
-        expect(JSON.parse(await Bun.file(destination).text())).toEqual(expected);
-        expect(JSON.parse(await bunDestination.text())).toEqual(expected);
+        expect(JSONC.parse(destinationText)).toEqual(expected);
+        expect(JSONC.parse(bunDestinationText)).toEqual(expected);
+        expect(destinationText).toContain("// This comment exists only in the original snapshot.");
+        expect(destinationText).toContain('"enabled": false');
         expect(await Bun.file(source).text()).toBe(sourceText);
         expect(await Bun.file(content.tmp).text()).toBe(sourceText);
     });
