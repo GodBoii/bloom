@@ -1,3 +1,4 @@
+import { JSONC } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,28 +53,121 @@ describe("Bloom CLI", () => {
         const result = await runCli(["--peek"], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
-        expect(result.stdout).toContain("CLI test font");
+        expect(JSON.parse(result.stdout)).toEqual({ font: "CLI test font" });
         expect(result.stderr).toBe("");
     });
 
     test.each(["--petals", "-p"])("lists only petals with %s", async (flag) => {
-        await Bun.write(join(cwd, "config.json"), '{"font":"CLI test font","petals":["test-editor"]}');
+        await Bun.write(
+            join(cwd, "config.json"),
+            '{"font":"CLI test font","petals":[{"name":"test-editor","path":"settings.json","mappings":[{"from":"font","to":"font"}]}]}',
+        );
         const result = await runCli([flag], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
-        expect(result.stdout).toContain("test-editor");
+        expect(JSON.parse(result.stdout)).toEqual([{
+            name: "test-editor",
+            path: "settings.json",
+            mappings: [{ from: "font", to: "font" }],
+        }]);
         expect(result.stdout).not.toContain("CLI test font");
         expect(result.stderr).toBe("");
     });
 
     test("runs both config actions when both flags are set", async () => {
-        await Bun.write(join(cwd, "config.json"), '{"font":"CLI test font","petals":["test-editor"]}');
+        await Bun.write(
+            join(cwd, "config.json"),
+            '{"font":"CLI test font","petals":[{"name":"test-editor","path":"settings.json","mappings":[{"from":"font","to":"font"}]}]}',
+        );
         const result = await runCli(["--peek", "--petals"], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toContain("CLI test font");
         expect(result.stdout.match(/test-editor/g)).toHaveLength(2);
         expect(result.stderr).toBe("");
+    });
+
+    test("applies configured values through petal mappings", async () => {
+        const settings = join(cwd, "settings.json");
+        await Bun.write(settings, `{
+  // This comment should survive targeted updates.
+  "ui_font_family": "Old UI font",
+  "buffer_font_family": "Old buffer font",
+  "theme": "Old theme",
+  "untouched": true,
+}`);
+        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+            values: {
+                font: "SF Mono",
+                theme: "Catppuccin Mocha",
+            },
+            petals: [{
+                name: "test-editor",
+                path: settings,
+                mappings: [
+                    { from: "values.font", to: "ui_font_family" },
+                    { from: "values.font", to: "buffer_font_family" },
+                    { from: "values.theme", to: "theme" },
+                ],
+            }],
+        }));
+
+        const result = await runCli(["apply"]);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stderr).toBe("");
+
+        const settingsText = await Bun.file(settings).text();
+        expect(JSONC.parse(settingsText)).toEqual({
+            ui_font_family: "SF Mono",
+            buffer_font_family: "SF Mono",
+            theme: "Catppuccin Mocha",
+            untouched: true,
+        });
+        expect(settingsText).toContain("// This comment should survive targeted updates.");
+    });
+
+    test("temporarily overrides the configured font", async () => {
+        const settings = join(cwd, "settings.json");
+        const configPath = join(cwd, "config.json");
+        const configText = JSON.stringify({
+            font: "Configured font",
+            petals: [{
+                name: "test-editor",
+                path: settings,
+                mappings: [{ from: "font", to: "ui_font_family" }],
+            }],
+        });
+        await Bun.write(settings, '{"ui_font_family":"Old font"}');
+        await Bun.write(configPath, configText);
+
+        const result = await runCli(["apply", "--font", "Temporary font"]);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(await Bun.file(settings).json()).toEqual({
+            ui_font_family: "Temporary font",
+        });
+        expect(await Bun.file(configPath).text()).toBe(configText);
+    });
+
+    test("does not modify petals when the config is invalid", async () => {
+        const settings = join(cwd, "settings.json");
+        const originalSettings = '{"ui_font_family":"Original"}';
+        await Bun.write(settings, originalSettings);
+        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+            petals: [{
+                name: "test-editor",
+                path: settings,
+                mappings: [{ from: "missing", to: "ui_font_family" }],
+            }],
+        }));
+
+        const result = await runCli(["apply"]);
+
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr).toContain("config path 'missing' does not exist");
+        expect(await Bun.file(settings).text()).toBe(originalSettings);
     });
 
     test("shows help without a config file or an editor", async () => {

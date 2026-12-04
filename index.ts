@@ -5,28 +5,6 @@ import { openInCodeEditor } from "./utils/file";
 
 const argv = hideBin(process.argv);
 
-// Reference: registering a named command with command-specific options.
-/*
-    .command(
-        "config",
-        "Prints the current configuration",
-        // We defined a "config" command here using .command()
-        // we then define a "modify" option for this command that will have an "-m" alias
-        (cmd) => cmd.option("modify", {
-            type: "boolean",
-            default: false,
-            describe: "Open the config in your editor",
-        })
-            .alias("m", "modify"),
-        async (args) => {
-            if (args.modify) return await openConfigInEditor();
-
-            const app = await Bloom.create();
-            await app.readConfig();
-        }
-    )
-*/
-
 await yargs(argv)
     .scriptName("bloom")
     .command(
@@ -43,21 +21,23 @@ await yargs(argv)
                 describe: "List the apps linked to Bloom",
             }),
         async ({ peek, petals }) => {
-            const actions = [
-                { enabled: peek, run: (app: Bloom) => app.readConfig() },
-                { enabled: petals, run: (app: Bloom) => console.log(app.config.read("petals")) },
-            ];
-            const selected = actions.filter(({ enabled }) => enabled);
-
-            if (selected.length === 0) return await openInCodeEditor();
+            if (!peek && !petals) return await openInCodeEditor();
 
             const app = await Bloom.create();
-
-            try {
-                selected.forEach(({ run }) => run(app));
-            } finally {
-                await app.clean();
-            }
+            await app.open({ peek, petals });
+        },
+    )
+    .command(
+        "apply",
+        "Apply values from the app config into its `petals` and their listed fields",
+        (cmd) => cmd.option("font", {
+            type: "string",
+            alias: "f",
+            describe: "Override the configured font for this apply",
+        }),
+        async ({ font }) => {
+            const bloom = await Bloom.create();
+            await bloom.apply({ font });
         },
     )
     .strict()
