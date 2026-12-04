@@ -1,33 +1,200 @@
-import type { JsonContent } from "./models/Contents/JsonContent";
+import type { BloomConfig, Petal } from "./models/BloomConfig";
+import type { JsonContent, JsonValue } from "./models/Contents/JsonContent";
 import { JsonEditor } from "./services/Editors/JsonEditor";
-import * as _ from "./utils/file";
+import * as fh from "./utils/file";
+import { isBloomConfig } from "./utils/validation";
 
+interface ResolvedMapping {
+    to: string;
+    value: JsonValue;
+}
+
+/**
+ * Coordinates Bloom configuration, JSON editing, and petal application.
+ *
+ * Instances own a temporary clone of the Bloom configuration. Use {@link create}
+ * to initialize that clone and {@link clean} when the instance is no longer
+ * needed. Configured values can be inspected with {@link config} or applied to
+ * every configured petal with {@link apply}.
+ */
 export class Bloom {
     private constructor(
         private readonly _json: JsonEditor,
         private readonly _config: JsonContent,
     ) { }
 
+    /**
+     * Creates a Bloom instance from the configured JSON file.
+     *
+     * The Bloom temporary directory is initialized before the configuration is
+     * parsed and cloned into a temporary working file.
+     *
+     * @returns A Bloom instance backed by the parsed configuration clone.
+     * @throws If the temporary directory cannot be initialized or the config
+     * file cannot be read, parsed, or cloned.
+     *
+     * @example
+     * ```ts
+     * const bloom = await Bloom.create();
+     * ```
+     */
     public static async create(): Promise<Bloom> {
-        await _.init();
+        await fh.init();
         const json = new JsonEditor();
-        const config = await json.clone(_.CONFIG_PATH);
+        const config = await json.clone(fh.CONFIG_PATH);
         return new Bloom(json, config);
     }
 
+    /**
+     * Provides the JSON editor used to clone petal configuration files.
+     *
+     * @returns The JSON editor owned by this Bloom instance.
+     */
     public get json() {
         return this._json;
     }
 
-    public get config() {
-        return this._config;
+    /**
+     * Prints selected portions of the Bloom configuration as formatted JSON.
+     *
+     * When `peek` is enabled, the complete configuration is printed. When
+     * `petals` is enabled, only the configured petals are printed. Both values
+     * are printed when both options are enabled. The configuration clone is
+     * cleaned up before this method resolves, including when printing fails.
+     *
+     * @param options Controls which configuration values are printed.
+     * @param options.peek Whether to print the complete Bloom configuration.
+     * @param options.petals Whether to print only the configured petals.
+     * @returns A promise that resolves after output and cleanup complete.
+     *
+     * @example Print the complete configuration.
+     * ```ts
+     * await bloom.open({ peek: true, petals: false });
+     * ```
+     */
+    public async open({ peek, petals }: { peek: boolean | undefined; petals: boolean | undefined; }) {
+        const outputs = [
+            { enabled: peek, value: this._config.read() },
+            { enabled: petals, value: this._config.read("petals") },
+        ].filter(({ enabled }) => enabled);
+
+        try {
+            for (const { value } of outputs) {
+                const json = JSON.stringify(value, null, 2);
+                console.log(json);
+            }
+        } finally {
+            await this.clean();
+        }
     }
 
-    public async readConfig() {
-        console.log(this._config.read());
+    /**
+     * Applies configured values to every petal destination.
+     *
+     * Overrides are written only to the in-memory Bloom configuration before
+     * mappings are resolved; they do not modify the source `config.json`. Petals
+     * are processed sequentially, and each destination is backed up before its
+     * mapped values are written. The Bloom configuration clone is cleaned up
+     * before this method resolves or rejects.
+     *
+     * @param args Config paths and optional JSON values to use for this run.
+     * Entries whose value is `undefined` are ignored.
+     * @returns A promise that resolves after all petals have been processed.
+     * @throws If the configuration or a mapping is invalid, or a petal cannot be
+     * cloned, backed up, updated, or cleaned up.
+     *
+     * @example Apply values exactly as configured.
+     * ```ts
+     * await bloom.apply();
+     * ```
+     *
+     * @example Override a configured value for one run.
+     * ```ts
+     * await bloom.apply({ font: "SF Mono" });
+     * ```
+     */
+    public async apply(args: Record<string, JsonValue | undefined> = {}): Promise<void> {
+        try {
+            for (const [path, value] of Object.entries(args)) {
+                if (value !== undefined) this._config.set(path, value);
+            }
+
+            const { petals } = this.config;
+            const applications = petals.map((petal) => ({
+                petal,
+                mappings: this.mappings(petal),
+            }));
+
+            for (const { petal, mappings } of applications) {
+                await this.applyPetal(petal, mappings);
+            }
+        } finally {
+            await this.clean();
+        }
     }
 
+    /**
+     * Deletes the temporary Bloom configuration clone when it exists.
+     *
+     * The operation is idempotent and can be called during normal disposal or
+     * error recovery.
+     *
+     * @returns A promise that resolves after cleanup completes.
+     */
     public async clean() {
         await this._config.cleanup();
+    }
+
+    /**
+     * Returns the validated in-memory Bloom configuration.
+     *
+     * Validation ensures every petal has a name, destination path, and at least
+     * one valid source-to-target mapping.
+     *
+     * @returns The parsed and validated Bloom configuration.
+     * @throws A {@link TypeError} when petals or mappings are malformed.
+     *
+     * @example
+     * ```ts
+     * for (const petal of bloom.config.petals) {
+     *   console.log(petal.name);
+     * }
+     * ```
+     */
+    public get config(): BloomConfig {
+        const data: JsonValue = this._config.read();
+
+        if (!isBloomConfig(data))
+            throw new TypeError("The Bloom config must define valid petals and mappings.");
+
+        return data;
+    }
+
+
+    private mappings(petal: Petal): ResolvedMapping[] {
+        return petal.mappings.map(({ from, to }) => {
+            const value = this._config.read<JsonValue>(from);
+
+            if (value === undefined)
+                throw new TypeError(`Bloom config path '${from}' does not exist.`);
+
+            return { to, value };
+        });
+    }
+
+    private async applyPetal(petal: Petal, mappings: ResolvedMapping[]): Promise<void> {
+        const content = await this._json.clone(petal.path);
+
+        try {
+            await content.backup();
+
+            for (const { to, value } of mappings) {
+                content.set(to, value);
+            }
+
+            await content.apply(petal.path);
+        } finally {
+            await content.cleanup();
+        }
     }
 }

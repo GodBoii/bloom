@@ -1,12 +1,18 @@
 {
-    "font": "SF Mono",
+    "font": "JetBrains Mono",
     "petals": [
         {
             "name": "zed",
             "path": "~/.config/zed/settings.json",
-            "fonts": [
-                "ui_font_family",
-                "buffer_font_family"
+            "mappings": [
+                {
+                    "from": "font",
+                    "to": "ui_font_family"
+                },
+                {
+                    "from": "font",
+                    "to": "buffer_font_family"
+                }
             ]
         }
     ]
