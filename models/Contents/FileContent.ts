@@ -15,7 +15,7 @@ import {
  *
  * @typeParam TData The parsed data represented by the content object.
  * @typeParam TPath The field-path format supported by the content type.
- * @typeParam TValue The value type returned and accepted by field operations.
+ * @typeParam TValue The default value type returned and accepted by field operations.
  */
 export abstract class FileContent<TData, TPath = string, TValue = unknown> {
     /** The time at which this content object was created. */
@@ -58,12 +58,13 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown> {
      * const data = content.read();
      * ```
      *
-     * @example Read one value.
+     * @example Read one value with an explicit result type.
      * ```ts
-     * const enabled = content.read("enabled");
+     * const items = content.read<Item[]>("items");
      * ```
      */
-    public abstract read(path?: TPath): TData | TValue | undefined;
+    public abstract read(): TData;
+    public abstract read<TResult = TValue>(path: TPath): TResult | undefined;
 
     /**
      * Updates parsed data in memory without modifying a file.
@@ -120,10 +121,11 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown> {
      * ```
      */
     public equals(other: this, path?: TPath): boolean {
-        return isDeepStrictEqual(
-            this.read(path),
-            other.read(path),
-        );
+        if (path === undefined) {
+            return isDeepStrictEqual(this.read(), other.read());
+        }
+
+        return isDeepStrictEqual(this.read(path), other.read(path));
     }
 
     /**

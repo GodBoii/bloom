@@ -104,6 +104,18 @@ describe("JsonEditor", () => {
         });
     });
 
+    test("reads a path with an explicit result type", async () => {
+        const source = await createSource(
+            "config.json",
+            '{"petals":[{"name":"zed"},{"name":"vscode"}]}',
+        );
+        const content = track(await editor.clone(source));
+
+        const petals = content.read<Array<{ name: string; }>>("petals");
+
+        expect(petals?.map(({ name }) => name)).toEqual(["zed", "vscode"]);
+    });
+
     test("rejects empty read paths", async () => {
         const source = await createSource("config.json", "{}");
         const content = track(await editor.clone(source));

@@ -52,15 +52,17 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
      * const strict = content.read("compilerOptions.strict");
      * ```
      *
-     * @example Read an array value with an explicit path.
+     * @example Read an array value with an explicit result type.
      * ```ts
-     * const port = content.read(["servers", 0, "port"]);
+     * const servers = content.read<Server[]>("servers");
      * ```
      */
-    public override read(path?: JsonPath): JsonValue | undefined {
+    public override read(): JsonValue;
+    public override read<TResult = JsonValue>(path: JsonPath): TResult | undefined;
+    public override read<TResult = JsonValue>(path?: JsonPath): JsonValue | TResult | undefined {
         if (path === undefined) return this.data;
 
-        return getProperty(this.object(), this.segments(path));
+        return getProperty(this.object(), this.segments(path)) as TResult | undefined;
     }
 
     /**
