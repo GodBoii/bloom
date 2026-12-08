@@ -24,7 +24,7 @@ export type JsonPath = string | readonly JsonPathSegment[];
 /**
  * Represents validated JSON data, its source snapshot, and its working file.
  */
-export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
+export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue, "json"> {
     private readonly mutations: Array<{
         path: JsonPathSegment[];
         value: JsonValue;

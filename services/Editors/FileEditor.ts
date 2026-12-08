@@ -1,11 +1,17 @@
 import { type BunFile } from "bun";
 import { mkdir } from "node:fs/promises";
 import { basename, dirname } from "node:path";
-import type { FileContent } from "../../models/Contents/FileContent";
+
 import {
     fileFromPath,
     UNKNOWN_FILE_NAME,
 } from "../../utils/file";
+
+type CloneableContent = {
+    readonly tmp: string;
+    readonly snapshot: ArrayBuffer;
+    cleanup(): Promise<void>;
+};
 
 /**
  * Coordinates format-specific validation and creation of temporary working files.
@@ -13,13 +19,9 @@ import {
  * Concrete editors capture and parse source files into format-specific content.
  * This base class writes the validated snapshot owned by that content.
  *
- * @typeParam U The parsed data represented by the file content.
- * @typeParam T The format-specific {@link FileContent} implementation.
+ * @typeParam T The format-specific content returned by the editor.
  */
-export abstract class FileEditor<
-    U,
-    T extends FileContent<U, any, any>,
-> {
+export abstract class FileEditor<T extends CloneableContent> {
 
     /**
      * Parses a source file and creates a temporary working copy of its snapshot.

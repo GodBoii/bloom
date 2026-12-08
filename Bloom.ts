@@ -4,6 +4,15 @@ import { JsonEditor } from "./services/Editors/JsonEditor";
 import * as fh from "./utils/file";
 import { isBloomConfig } from "./utils/validation";
 
+const json = new JsonEditor();
+const editors = { json, jsonc: json };
+
+type SupportedFormat = keyof typeof editors;
+
+function isSupportedFormat(format: string): format is SupportedFormat {
+    return Object.hasOwn(editors, format);
+}
+
 interface ResolvedMapping {
     to: string;
     value: JsonValue;
@@ -18,10 +27,7 @@ interface ResolvedMapping {
  * every configured petal with {@link apply}.
  */
 export class Bloom {
-    private constructor(
-        private readonly _json: JsonEditor,
-        private readonly _config: JsonContent,
-    ) { }
+    private constructor(private readonly _config: JsonContent) { }
 
     /**
      * Creates a Bloom instance from the configured JSON file.
@@ -40,18 +46,8 @@ export class Bloom {
      */
     public static async create(): Promise<Bloom> {
         await fh.init();
-        const json = new JsonEditor();
-        const config = await json.clone(fh.CONFIG_PATH);
-        return new Bloom(json, config);
-    }
-
-    /**
-     * Provides the JSON editor used to clone petal configuration files.
-     *
-     * @returns The JSON editor owned by this Bloom instance.
-     */
-    public get json() {
-        return this._json;
+        const config = await editors.json.clone(fh.CONFIG_PATH);
+        return new Bloom(config);
     }
 
     /**
@@ -204,18 +200,23 @@ export class Bloom {
     }
 
     private async applyPetal(petal: Petal, mappings: ResolvedMapping[]): Promise<void> {
-        const content = await this._json.clone(petal.path, petal.name);
+        const format = petal.format ?? "json";
+        if (!isSupportedFormat(format)) {
+            throw new TypeError(`Unsupported format '${format}' for petal '${petal.name}'.`);
+        }
+        const content = await this.getEditor(format)
+            .clone(petal.path, petal.name);
 
         try {
             await Bun.write(fh.petalBackupPath(petal.name), content.snapshot);
-
-            for (const { to, value } of mappings) {
-                content.set(to, value);
-            }
-
+            mappings.forEach(({ to, value }) => content.set(to, value));
             await content.apply(petal.path);
         } finally {
             await content.cleanup();
         }
+    }
+
+    private getEditor<F extends SupportedFormat>(format: F) {
+        return editors[format];
     }
 }

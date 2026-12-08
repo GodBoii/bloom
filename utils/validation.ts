@@ -16,6 +16,7 @@ export function isBloomConfig(value: JsonValue): value is BloomConfig & JsonValu
         isRecord(petal)
         && isNonEmptyString(petal.name)
         && isNonEmptyString(petal.path)
+        && (petal.format === undefined || isNonEmptyString(petal.format))
         && Array.isArray(petal.mappings)
         && petal.mappings.length > 0
         && petal.mappings.every((mapping) =>

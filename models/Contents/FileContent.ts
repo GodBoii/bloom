@@ -6,6 +6,7 @@ import {
     sanitizeFileName,
     type FileExtension,
 } from "../../utils/file";
+import type { PetalFormat } from "../BloomConfig";
 
 /**
  * Holds parsed data, the validated source snapshot, and temporary-file metadata.
@@ -17,7 +18,7 @@ import {
  * @typeParam TPath The field-path format supported by the content type.
  * @typeParam TValue The default value type returned and accepted by field operations.
  */
-export abstract class FileContent<TData, TPath = string, TValue = unknown> {
+export abstract class FileContent<TData, TPath = string, TValue = unknown, TFormat = PetalFormat> {
     /** The time at which this content object was created. */
     public readonly createdAt = Date.now();
 

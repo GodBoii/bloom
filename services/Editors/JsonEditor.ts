@@ -11,7 +11,7 @@ import { FileEditor } from "./FileEditor";
  * Standard JSON remains supported because it is a subset of JSONC. Comments in
  * JSONC sources are accepted while the original source snapshot is preserved.
  */
-export class JsonEditor extends FileEditor<JsonValue, JsonContent> {
+export class JsonEditor extends FileEditor<JsonContent> {
     /**
      * Captures and parses a source file as JSONC without writing a working file.
      *
