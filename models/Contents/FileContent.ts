@@ -1,8 +1,8 @@
 import { randomUUIDv7, type BunFile } from "bun";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+    BLOOM_TEMP_PATH,
     sanitizeFileName,
     type FileExtension,
 } from "../../utils/file";
@@ -169,8 +169,9 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown> {
      */
     private path(ext: FileExtension): string {
         return join(
-            tmpdir(),
-            `bloom/${this.name}.${randomUUIDv7()}.${ext}`,
+            BLOOM_TEMP_PATH,
+            this.name,
+            `${this.name}.${randomUUIDv7()}.${ext}`,
         );
     }
 }

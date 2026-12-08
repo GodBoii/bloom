@@ -13,6 +13,16 @@ export const BLOOM_TEMP_PATH = join(tmpdir(), "bloom");
 
 export const CONFIG_PATH = "config.json";
 
+/** Returns the directory containing one petal's temporary files and backup. */
+export function petalTempPath(name: string): string {
+    return join(BLOOM_TEMP_PATH, sanitizeFileName(name));
+}
+
+/** Returns the durable snapshot used to revert one petal. */
+export function petalBackupPath(name: string): string {
+    return join(petalTempPath(name), "previous.json");
+}
+
 
 /**
  * Expands a leading standalone home-directory marker in a path.

@@ -1,5 +1,6 @@
 import { type BunFile } from "bun";
-import { basename } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import type { FileContent } from "../../models/Contents/FileContent";
 import {
     fileFromPath,
@@ -38,6 +39,7 @@ export abstract class FileEditor<
         const content = await this.parse(source, app);
 
         try {
+            await mkdir(dirname(content.tmp), { recursive: true });
             await Bun.write(content.tmp, content.snapshot);
         } catch (error) {
             await content.cleanup().catch(() => undefined);

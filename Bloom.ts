@@ -141,6 +141,27 @@ export class Bloom {
      *
      * @returns A promise that resolves after cleanup completes.
      */
+    public async revert(name: string): Promise<void> {
+        try {
+            const petal = this.config.petals.find((candidate) => candidate.name === name);
+            if (!petal) throw new TypeError(`Unknown petal '${name}'.`);
+
+            const backupPath = fh.petalBackupPath(petal.name);
+            const backup = fh.fileFromPath(backupPath);
+            if (!(await backup.exists())) {
+                throw new Error(`No previous version exists for petal '${name}'.`);
+            }
+
+            const destination = fh.fileFromPath(petal.path);
+            const current = await destination.arrayBuffer();
+            const previous = await backup.arrayBuffer();
+            await Bun.write(destination, previous);
+            await Bun.write(backupPath, current);
+        } finally {
+            await this.clean();
+        }
+    }
+
     public async clean() {
         await this._config.cleanup();
     }
@@ -183,10 +204,10 @@ export class Bloom {
     }
 
     private async applyPetal(petal: Petal, mappings: ResolvedMapping[]): Promise<void> {
-        const content = await this._json.clone(petal.path);
+        const content = await this._json.clone(petal.path, petal.name);
 
         try {
-            await content.backup();
+            await Bun.write(fh.petalBackupPath(petal.name), content.snapshot);
 
             for (const { to, value } of mappings) {
                 content.set(to, value);

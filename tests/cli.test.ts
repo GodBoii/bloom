@@ -151,6 +151,52 @@ describe("Bloom CLI", () => {
         expect(await Bun.file(configPath).text()).toBe(configText);
     });
 
+    test("reverts a petal to the version saved before apply", async () => {
+        const settings = join(cwd, "settings.json");
+        const original = '{"font":"Original"}';
+        await Bun.write(settings, original);
+        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+            font: "Bloom",
+            petals: [{
+                name: "test-editor",
+                path: settings,
+                mappings: [{ from: "font", to: "font" }],
+            }],
+        }));
+
+        expect((await runCli(["apply"])).exitCode).toBe(0);
+        expect(await Bun.file(settings).json()).toEqual({ font: "Bloom" });
+
+        const result = await runCli(["revert", "test-editor"]);
+        expect(result.exitCode).toBe(0);
+        expect(await Bun.file(settings).text()).toBe(original);
+    });
+
+    test("rejects revert when a petal has no previous version", async () => {
+        const settings = join(cwd, "settings.json");
+        await Bun.write(settings, '{"font":"Original"}');
+        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+            font: "Bloom",
+            petals: [{
+                name: "test-editor-without-backup",
+                path: settings,
+                mappings: [{ from: "font", to: "font" }],
+            }],
+        }));
+
+        const result = await runCli(["revert", "test-editor-without-backup"]);
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr).toBe("Error: No previous version exists for petal 'test-editor-without-backup'.\n");
+    });
+
+    test("rejects revert for an unknown petal", async () => {
+        await Bun.write(join(cwd, "config.json"), JSON.stringify({ petals: [] }));
+
+        const result = await runCli(["revert", "missing"]);
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr).toBe("Error: Unknown petal 'missing'.\n");
+    });
+
     test("does not modify petals when the config is invalid", async () => {
         const settings = join(cwd, "settings.json");
         const originalSettings = '{"ui_font_family":"Original"}';
