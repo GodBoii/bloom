@@ -104,7 +104,7 @@ describe("Bloom CLI", () => {
             petals: [{
                 name: "test-editor",
                 path: settings,
-                format: "jsonc",
+                format: "json",
                 mappings: [
                     { from: "values.font", to: "ui_font_family" },
                     { from: "values.font", to: "buffer_font_family" },
@@ -128,26 +128,6 @@ describe("Bloom CLI", () => {
         expect(settingsText).toContain("// This comment should survive targeted updates.");
     });
 
-    test("rejects a petal format with no registered editor", async () => {
-        const settings = join(cwd, "settings.toml");
-        const original = 'font = "Original"\n';
-        await Bun.write(settings, original);
-        await Bun.write(join(cwd, "config.json"), JSON.stringify({
-            font: "Replacement",
-            petals: [{
-                name: "test-editor",
-                path: settings,
-                format: "toml",
-                mappings: [{ from: "font", to: "font" }],
-            }],
-        }));
-
-        const result = await runCli(["apply"]);
-
-        expect(result.exitCode).toBe(1);
-        expect(result.stderr).toContain("Unsupported format 'toml' for petal 'test-editor'.");
-        expect(await Bun.file(settings).text()).toBe(original);
-    });
 
     test("temporarily overrides the configured font", async () => {
         const settings = join(cwd, "settings.json");

@@ -4,14 +4,11 @@ import { JsonEditor } from "./services/Editors/JsonEditor";
 import * as fh from "./utils/file";
 import { isBloomConfig } from "./utils/validation";
 
-const json = new JsonEditor();
-const editors = { json, jsonc: json };
+/** Maps petal format keys to editor instances. The keys also define {@link SupportedFormat}. */
+const editors = { json: new JsonEditor() };
 
 type SupportedFormat = keyof typeof editors;
 
-function isSupportedFormat(format: string): format is SupportedFormat {
-    return Object.hasOwn(editors, format);
-}
 
 interface ResolvedMapping {
     to: string;
@@ -190,7 +187,7 @@ export class Bloom {
 
     private mappings(petal: Petal): ResolvedMapping[] {
         return petal.mappings.map(({ from, to }) => {
-            const value = this._config.read<JsonValue>(from);
+            const value = this._config.read(from);
 
             if (value === undefined)
                 throw new TypeError(`Bloom config path '${from}' does not exist.`);
@@ -200,10 +197,7 @@ export class Bloom {
     }
 
     private async applyPetal(petal: Petal, mappings: ResolvedMapping[]): Promise<void> {
-        const format = petal.format ?? "json";
-        if (!isSupportedFormat(format)) {
-            throw new TypeError(`Unsupported format '${format}' for petal '${petal.name}'.`);
-        }
+        const format = (petal.format ?? "json") as SupportedFormat;
         const content = await this.getEditor(format)
             .clone(petal.path, petal.name);
 

@@ -24,7 +24,8 @@ export type JsonPath = string | readonly JsonPathSegment[];
 /**
  * Represents validated JSON data, its source snapshot, and its working file.
  */
-export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue, "json"> {
+export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue> {
+    public override readonly format = "json";
     private readonly mutations: Array<{
         path: JsonPathSegment[];
         value: JsonValue;
@@ -62,9 +63,9 @@ export class JsonContent extends FileContent<JsonValue, JsonPath, JsonValue, "js
      * const strict = content.read("compilerOptions.strict");
      * ```
      *
-     * @example Read an array value with an explicit result type.
+     * @example Read an array value.
      * ```ts
-     * const servers = content.read<Server[]>("servers");
+     * const servers = content.read("servers");
      * ```
      */
     public override read(): JsonValue;

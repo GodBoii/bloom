@@ -113,7 +113,6 @@ describe("JsonEditor", () => {
         const content = track(await editor.clone(source));
 
         const petals = content.read<Array<{ name: string; }>>("petals");
-
         expect(petals?.map(({ name }) => name)).toEqual(["zed", "vscode"]);
     });
 

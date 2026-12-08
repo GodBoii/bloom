@@ -4,7 +4,7 @@
         {
             "name": "zed",
             "path": "~/.config/zed/settings.json",
-            "format": "jsonc",
+            "format": "json",
             "mappings": [
                 {
                     "from": "font",

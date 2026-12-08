@@ -17,8 +17,9 @@ import type { PetalFormat } from "../BloomConfig";
  * @typeParam TData The parsed data represented by the content object.
  * @typeParam TPath The field-path format supported by the content type.
  * @typeParam TValue The default value type returned and accepted by field operations.
+
  */
-export abstract class FileContent<TData, TPath = string, TValue = unknown, TFormat = PetalFormat> {
+export abstract class FileContent<TData, TPath = string, TValue = unknown> {
     /** The time at which this content object was created. */
     public readonly createdAt = Date.now();
 
@@ -27,6 +28,8 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown, TForm
 
     /** The absolute path reserved for the temporary working file. */
     public readonly tmp: string;
+
+    public abstract readonly format: PetalFormat;
 
     /**
      * The captured source bytes used for both parsing and creating the working file.
@@ -59,9 +62,9 @@ export abstract class FileContent<TData, TPath = string, TValue = unknown, TForm
      * const data = content.read();
      * ```
      *
-     * @example Read one value with an explicit result type.
+     * @example Read one value by path.
      * ```ts
-     * const items = content.read<Item[]>("items");
+     * const items = content.read("items");
      * ```
      */
     public abstract read(): TData;
