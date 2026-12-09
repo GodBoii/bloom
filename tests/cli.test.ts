@@ -1,6 +1,6 @@
 import { JSONC } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readlink, rm, rmdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +42,54 @@ async function runCli(args: string[], editor: { VISUAL?: string; EDITOR?: string
 }
 
 describe("Bloom CLI", () => {
+    test("applies and reverts through dotconf symlinks without replacing them", async () => {
+        const dotconf = join(root, "dotconf");
+        const bloomTarget = join(dotconf, "bloom", ".config", "bloom");
+        const petalTarget = join(dotconf, "zed", ".config", "zed", "settings.json");
+        const petalPath = join(home, ".config", "zed", "settings.json");
+        const bloomLink = dirname(configPath);
+        const configTarget = join(bloomTarget, "config.json");
+        const petalName = `zed-${crypto.randomUUID()}`;
+
+        await mkdir(bloomTarget, { recursive: true });
+        await mkdir(dirname(petalTarget), { recursive: true });
+        await mkdir(dirname(petalPath), { recursive: true });
+        await rmdir(bloomLink);
+        await symlink(bloomTarget, bloomLink, "dir");
+        await symlink(petalTarget, petalPath, "file");
+
+        const original = '{\n  // Keep this comment.\n  "ui_font_family": "Original"\n}\n';
+        await Bun.write(petalTarget, original);
+        await Bun.write(configTarget, JSON.stringify({
+            font: { face: "Fira Code", size: 14 },
+            petals: [{
+                name: petalName,
+                path: petalPath,
+                format: "json",
+                mappings: [{ from: "font.face", to: "ui_font_family" }],
+            }],
+        }));
+
+        async function expectLinksIntact() {
+            expect(await readlink(bloomLink)).toBe(bloomTarget);
+            expect(await readlink(petalPath)).toBe(petalTarget);
+        }
+
+        expect((await runCli(["apply"])).exitCode).toBe(0);
+        const firstApplied = original.replace("Original", "Fira Code");
+        expect(await Bun.file(petalTarget).text()).toBe(firstApplied);
+        await expectLinksIntact();
+
+        expect((await runCli(["apply", "-f", "JetBrains Mono"])).exitCode).toBe(0);
+        expect(await Bun.file(petalTarget).text()).toBe(original.replace("Original", "JetBrains Mono"));
+        expect((await Bun.file(configTarget).json()).font.face).toBe("JetBrains Mono");
+        await expectLinksIntact();
+
+        expect((await runCli(["revert", petalName])).exitCode).toBe(0);
+        expect(await Bun.file(petalTarget).text()).toBe(firstApplied);
+        expect((await Bun.file(configTarget).json()).font.face).toBe("JetBrains Mono");
+        await expectLinksIntact();
+    });
     test("creates the config before opening the editor and forwards editor arguments", async () => {
         const result = await runCli([], { VISUAL: "echo --wait", EDITOR: "false" });
 
