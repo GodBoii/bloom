@@ -1,11 +1,12 @@
 import type { BloomConfig, Petal } from "./models/BloomConfig";
 import type { JsonContent, JsonValue } from "./models/Contents/JsonContent";
+import { GhosttyEditor } from "./services/Editors/GhosttyEditor";
 import { JsonEditor } from "./services/Editors/JsonEditor";
 import * as fh from "./utils/file";
 import { isBloomConfig } from "./utils/validation";
 
 /** Maps petal format keys to editor instances. The keys also define {@link SupportedFormat}. */
-const editors = { json: new JsonEditor() };
+const editors = { json: new JsonEditor(), ghostty: new GhosttyEditor() };
 
 type SupportedFormat = keyof typeof editors;
 
@@ -202,8 +203,8 @@ export class Bloom {
             .clone(petal.path, petal.name);
 
         try {
-            await Bun.write(fh.petalBackupPath(petal.name), content.snapshot);
             mappings.forEach(({ to, value }) => content.set(to, value));
+            await Bun.write(fh.petalBackupPath(petal.name), content.snapshot);
             await content.apply(petal.path);
         } finally {
             await content.cleanup();

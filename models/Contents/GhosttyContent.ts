@@ -45,21 +45,26 @@ export class GhosttyContent extends FileContent<GhosttyLine[], string, string> {
      * preserved. No file is written until {@link apply} is called.
      *
      * @param key The setting name to create or update.
-     * @param value The single-line string to assign, without surrounding whitespace.
+     * @param input A string, number, or boolean to write as single-line text.
      * @returns This content object, allowing chained updates.
      * @throws A {@link TypeError} if the key is empty, starts with `#`, contains
      * `=` or a line break, has surrounding whitespace, or the value is invalid.
      *
      * @example Set multiple assignments in memory.
      * ```ts
-     * content.set("font-family", "JetBrains Mono").set("font-size", "14");
+     * content.set("font-family", "JetBrains Mono").set("font-size", 14);
      * ```
      */
-    public override set(key: string, value: string): this {
+    public override set(key: string, input: unknown): this {
         if (!key || key !== key.trim() || key.startsWith("#") || /[=\r\n]/.test(key)) {
             throw new TypeError(`Invalid Ghostty setting key '${key}'.`);
         }
-        if (typeof value !== "string" || /[\r\n]/.test(value) || value !== value.trim()) {
+        if (typeof input !== "string" && typeof input !== "number" && typeof input !== "boolean") {
+            throw new TypeError(`Cannot convert the value for Ghostty setting '${key}' to text.`);
+        }
+
+        const value = String(input);
+        if (/[\r\n]/.test(value) || value !== value.trim()) {
             throw new TypeError(`Ghostty setting '${key}' requires a single-line string without surrounding whitespace.`);
         }
 

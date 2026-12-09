@@ -153,6 +153,34 @@ describe("Bloom CLI", () => {
         expect(await Bun.file(configPath).text()).toBe(configText);
     });
 
+    test("applies and reverts a Ghostty petal without reformatting it", async () => {
+        const settings = join(cwd, "ghostty-config");
+        const original = "# Keep this comment\r\nfont-size  =  12\r\ntheme = Koda";
+        const petalName = `ghostty-${crypto.randomUUID()}`;
+        const configPath = join(cwd, "config.json");
+        const petals = [{
+            name: petalName,
+            path: settings,
+            format: "ghostty",
+            mappings: [{ from: "size", to: "font-size" }],
+        }];
+        await Bun.write(settings, original);
+        await Bun.write(configPath, JSON.stringify({ size: 14, petals }));
+
+        expect((await runCli(["apply"])).exitCode).toBe(0);
+        const updated = original.replace("  12", "  14");
+        expect(await Bun.file(settings).text()).toBe(updated);
+
+        await Bun.write(configPath, JSON.stringify({ size: { points: 16 }, petals }));
+        const rejected = await runCli(["apply"]);
+        expect(rejected.exitCode).toBe(1);
+        expect(rejected.stderr).toContain("Cannot convert the value for Ghostty setting 'font-size' to text.");
+        expect(await Bun.file(settings).text()).toBe(updated);
+
+        expect((await runCli(["revert", petalName])).exitCode).toBe(0);
+        expect(await Bun.file(settings).text()).toBe(original);
+    });
+
     test("reverts a petal to the version saved before apply", async () => {
         const settings = join(cwd, "settings.json");
         const original = '{"font":"Original"}';
