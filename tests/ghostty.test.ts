@@ -3,7 +3,33 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GhosttyContent } from "../models/Contents/GhosttyContent";
+import { GhosttyEditor } from "../services/Editors/GhosttyEditor";
 import { parseGhosttyConfig } from "../utils/ghostty";
+
+test("clones a Ghostty config byte for byte and cleans up only the clone", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "bloom-ghostty-"));
+    try {
+        const sourcePath = join(directory, "config");
+        const sourceText = "# Keep this comment\r\ntheme = Koda\r\nfont-size = 14";
+        await Bun.write(sourcePath, sourceText);
+
+        const content = await new GhosttyEditor().clone(sourcePath, "ghostty");
+        try {
+            expect(content.name).toBe("ghostty");
+            expect(content.read("theme")).toBe("Koda");
+            expect(content.read("font-size")).toBe("14");
+            expect(await Bun.file(content.tmp).arrayBuffer())
+                .toEqual(new TextEncoder().encode(sourceText).buffer);
+        } finally {
+            await content.cleanup();
+        }
+
+        expect(await Bun.file(content.tmp).exists()).toBe(false);
+        expect(await Bun.file(sourcePath).text()).toBe(sourceText);
+    } finally {
+        await rm(directory, { recursive: true, force: true });
+    }
+});
 
 test("reads Ghostty lines and looks up the last active assignment", () => {
     const source = "font-family = First\nfont-family = Second\n# font-family = Ignored\n# theme = Koda";
