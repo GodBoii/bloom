@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { GhosttyContent } from "../models/Contents/GhosttyContent";
 import { parseGhosttyConfig } from "../utils/ghostty";
 
@@ -12,6 +15,39 @@ test("reads Ghostty lines and looks up the last active assignment", () => {
     expect(content.read("font-family")).toBe("Second");
     expect(content.read("theme")).toBeUndefined();
     expect(content.read("font-size")).toBeUndefined();
+});
+
+test("updates the last theme and preserves the surrounding text", async () => {
+    const source = "theme = First\r\n# theme = Ignored\r\n  theme  =  Second  ";
+    const content = new GhosttyContent("ghostty", parseGhosttyConfig(source), new TextEncoder().encode(source).buffer);
+
+    const directory = await mkdtemp(join(tmpdir(), "bloom-ghostty-"));
+    try {
+        const path = join(directory, "config");
+        const destination = Bun.file(path);
+        expect(content.set("theme", "Koda").read("theme")).toBe("Koda");
+        expect(await destination.exists()).toBe(false);
+        await content.apply(destination);
+        expect(await Bun.file(path).text()).toBe("theme = First\r\n# theme = Ignored\r\n  theme  =  Koda  ");
+    } finally {
+        await rm(directory, { recursive: true, force: true });
+    }
+});
+
+test("appends a missing font without activating a commented assignment", () => {
+    const source = "# font-family = Ignored\r\ntheme = Koda";
+    const content = new GhosttyContent("ghostty", parseGhosttyConfig(source), new TextEncoder().encode(source).buffer);
+    content.set("font-family", "JetBrains Mono");
+    expect(content.read().map(({ text, ending }) => text + ending).join("")).toBe(`${source}\r\nfont-family = JetBrains Mono`);
+});
+
+test("uses the same assignment rules regardless of the setting name", () => {
+    const source = "font-family = First\nfont-family = Second";
+    const content = new GhosttyContent("ghostty", parseGhosttyConfig(source), new TextEncoder().encode(source).buffer);
+    content.set("font-family", "New").set("font-size", "14").set("font-size", "16");
+    expect(content.read()).toEqual(parseGhosttyConfig("font-family = First\nfont-family = New\nfont-size = 16"));
+    expect(() => content.set("font-size", "First\nSecond")).toThrow("single-line string");
+    expect(() => content.set("# comment", "16")).toThrow("Invalid Ghostty setting key");
 });
 
 test("distinguishes comments, blank lines, assignments, and other text", () => {
