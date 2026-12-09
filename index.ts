@@ -2,7 +2,7 @@ import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { Bloom } from "./Bloom";
 import { reportError, runCommand } from "./utils/cli";
-import { openInCodeEditor } from "./utils/file";
+import { init, openInCodeEditor } from "./utils/file";
 
 const argv = hideBin(process.argv);
 
@@ -22,7 +22,10 @@ const cli = yargs(argv)
                 describe: "List the apps linked to Bloom",
             }),
         ({ peek, petals }) => runCommand(async () => {
-            if (!peek && !petals) return await openInCodeEditor();
+            if (!peek && !petals) {
+                await init();
+                return await openInCodeEditor();
+            }
 
             const app = await Bloom.create();
             await app.open({ peek, petals });

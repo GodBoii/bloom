@@ -1,26 +1,35 @@
 import { JSONC } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const entryPoint = fileURLToPath(new URL("../index.ts", import.meta.url));
 
+let root: string;
 let cwd: string;
+let home: string;
+let configPath: string;
 
 beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "bloom-cli-"));
+    root = await mkdtemp(join(tmpdir(), "bloom-cli-"));
+    cwd = join(root, "work");
+    home = join(root, "home");
+    configPath = join(home, ".config", "bloom", "config.json");
+
+    await mkdir(cwd);
+    await mkdir(dirname(configPath), { recursive: true });
 });
 
 afterEach(async () => {
-    await rm(cwd, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
 });
 
 async function runCli(args: string[], editor: { VISUAL?: string; EDITOR?: string; } = {}) {
     const child = Bun.spawn([process.execPath, entryPoint, ...args], {
         cwd,
-        env: { ...process.env, VISUAL: "", EDITOR: "", ...editor },
+        env: { ...process.env, HOME: home, VISUAL: "", EDITOR: "", ...editor },
         stdout: "pipe",
         stderr: "pipe",
     });
@@ -33,23 +42,43 @@ async function runCli(args: string[], editor: { VISUAL?: string; EDITOR?: string
 }
 
 describe("Bloom CLI", () => {
-    test("opens the original config and forwards editor arguments", async () => {
+    test("creates the config before opening the editor and forwards editor arguments", async () => {
         const result = await runCli([], { VISUAL: "echo --wait", EDITOR: "false" });
 
         expect(result.exitCode).toBe(0);
-        expect(result.stdout.trim()).toBe("--wait config.json");
+        expect(result.stdout.trim()).toBe("--wait " + configPath);
+        expect(await Bun.file(configPath).json()).toEqual({
+            font: { face: "Fira Code", size: 14 },
+            petals: [],
+        });
         expect(result.stderr).toBe("");
+    });
+
+    test("seeds a missing config on peek and preserves an existing config", async () => {
+        await rm(dirname(configPath), { recursive: true });
+        const first = await runCli(["--peek"]);
+        expect(first.exitCode).toBe(0);
+        expect(JSON.parse(first.stdout)).toEqual({
+            font: { face: "Fira Code", size: 14 },
+            petals: [],
+        });
+
+        const custom = '{\n  // Preserve this comment.\n  "petals": []\n}\n';
+        await Bun.write(configPath, custom);
+        expect((await runCli(["--peek"])).exitCode).toBe(0);
+        expect(await Bun.file(configPath).text()).toBe(custom);
     });
 
     test("falls back to EDITOR when VISUAL is unset", async () => {
         const result = await runCli([], { EDITOR: "echo" });
 
         expect(result.exitCode).toBe(0);
-        expect(result.stdout.trim()).toBe("config.json");
+        expect(result.stdout.trim()).toBe(configPath);
     });
 
     test("prints config with --peek without launching the editor", async () => {
-        await Bun.write(join(cwd, "config.json"), '{"font":"CLI test font"}');
+        await Bun.write(configPath, '{"font":"CLI test font"}');
+        await Bun.write(join(cwd, "config.json"), "{}");
         const result = await runCli(["--peek"], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
@@ -59,7 +88,7 @@ describe("Bloom CLI", () => {
 
     test.each(["--petals", "-p"])("lists only petals with %s", async (flag) => {
         await Bun.write(
-            join(cwd, "config.json"),
+            configPath,
             '{"font":"CLI test font","petals":[{"name":"test-editor","path":"settings.json","mappings":[{"from":"font","to":"font"}]}]}',
         );
         const result = await runCli([flag], { VISUAL: "false" });
@@ -76,7 +105,7 @@ describe("Bloom CLI", () => {
 
     test("runs both config actions when both flags are set", async () => {
         await Bun.write(
-            join(cwd, "config.json"),
+            configPath,
             '{"font":"CLI test font","petals":[{"name":"test-editor","path":"settings.json","mappings":[{"from":"font","to":"font"}]}]}',
         );
         const result = await runCli(["--peek", "--petals"], { VISUAL: "false" });
@@ -96,7 +125,7 @@ describe("Bloom CLI", () => {
   "theme": "Old theme",
   "untouched": true,
 }`);
-        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+        await Bun.write(configPath, JSON.stringify({
             values: {
                 font: "SF Mono",
                 theme: "Catppuccin Mocha",
@@ -131,7 +160,6 @@ describe("Bloom CLI", () => {
 
     test("applies and saves the configured font face", async () => {
         const settings = join(cwd, "settings.json");
-        const configPath = join(cwd, "config.json");
         const configText = JSON.stringify({
             font: { face: "Configured font", size: 14 },
             petals: [{
@@ -160,7 +188,6 @@ describe("Bloom CLI", () => {
         const settings = join(cwd, "ghostty-config");
         const original = "# Keep this comment\r\nfont-size  =  12\r\ntheme = Koda";
         const petalName = `ghostty-${crypto.randomUUID()}`;
-        const configPath = join(cwd, "config.json");
         const petals = [{
             name: petalName,
             path: settings,
@@ -188,7 +215,7 @@ describe("Bloom CLI", () => {
         const settings = join(cwd, "settings.json");
         const original = '{"font":"Original"}';
         await Bun.write(settings, original);
-        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+        await Bun.write(configPath, JSON.stringify({
             font: "Bloom",
             petals: [{
                 name: "test-editor",
@@ -208,7 +235,7 @@ describe("Bloom CLI", () => {
     test("rejects revert when a petal has no previous version", async () => {
         const settings = join(cwd, "settings.json");
         await Bun.write(settings, '{"font":"Original"}');
-        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+        await Bun.write(configPath, JSON.stringify({
             font: "Bloom",
             petals: [{
                 name: "test-editor-without-backup",
@@ -223,7 +250,7 @@ describe("Bloom CLI", () => {
     });
 
     test("rejects revert for an unknown petal", async () => {
-        await Bun.write(join(cwd, "config.json"), JSON.stringify({ petals: [] }));
+        await Bun.write(configPath, JSON.stringify({ petals: [] }));
 
         const result = await runCli(["revert", "missing"]);
         expect(result.exitCode).not.toBe(0);
@@ -234,7 +261,7 @@ describe("Bloom CLI", () => {
         const settings = join(cwd, "settings.json");
         const originalSettings = '{"ui_font_family":"Original"}';
         await Bun.write(settings, originalSettings);
-        await Bun.write(join(cwd, "config.json"), JSON.stringify({
+        await Bun.write(configPath, JSON.stringify({
             petals: [{
                 name: "test-editor",
                 path: settings,
@@ -254,6 +281,7 @@ describe("Bloom CLI", () => {
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toContain("--peek");
+        expect(await Bun.file(configPath).exists()).toBe(false);
         expect(result.stderr).toBe("");
     });
 

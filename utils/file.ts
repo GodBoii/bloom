@@ -1,7 +1,7 @@
 import type { BunFile } from "bun";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** Extensions used by Bloom-managed temporary files. */
 export type FileExtension = "tmp" | "bak";
@@ -11,7 +11,7 @@ export const UNKNOWN_FILE_NAME = "unknown";
 
 export const BLOOM_TEMP_PATH = join(tmpdir(), "bloom");
 
-export const CONFIG_PATH = "config.json";
+export const CONFIG_PATH = join(homedir(), ".config", "bloom", "config.json");
 
 /** Returns the directory containing one petal's temporary files and backup. */
 export function petalTempPath(name: string): string {
@@ -78,7 +78,17 @@ export async function openInCodeEditor(path: string = CONFIG_PATH): Promise<void
         throw new Error(`Editor ${editor} exited with code ${exitCode}.`);
 }
 
-/** Ensures Bloom's temporary directory exists. */
+/** Creates Bloom's temporary directory and seeds the config if it is missing. */
 export async function init(): Promise<void> {
     await mkdir(BLOOM_TEMP_PATH, { recursive: true });
+    await mkdir(dirname(CONFIG_PATH), { recursive: true });
+
+    const defaults = { font: { face: "Fira Code", size: 14 }, petals: [] };
+    try {
+        await writeFile(CONFIG_PATH, `${JSON.stringify(defaults, null, 4)}\n`, { flag: "wx" });
+    } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
+            throw error;
+        }
+    }
 }

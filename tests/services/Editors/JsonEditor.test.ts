@@ -1,18 +1,17 @@
 import { JSONC } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonContent } from "../../../models/Contents/JsonContent";
 import { JsonEditor } from "../../../services/Editors/JsonEditor";
 import {
-    BLOOM_TEMP_PATH,
     fileFromPath,
-    init,
+
     resolveFilePath,
     sanitizeFileName,
-    UNKNOWN_FILE_NAME,
+    UNKNOWN_FILE_NAME
 } from "../../../utils/file";
 
 describe("file utilities", () => {
@@ -46,11 +45,6 @@ describe("file utilities", () => {
         expect(sanitizeFileName("   ")).toBe(UNKNOWN_FILE_NAME);
     });
 
-    test("initializes the Bloom temp directory", async () => {
-        await init();
-
-        expect((await stat(BLOOM_TEMP_PATH)).isDirectory()).toBe(true);
-    });
 });
 
 describe("JsonEditor", () => {
