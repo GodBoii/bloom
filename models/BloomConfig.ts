@@ -1,4 +1,5 @@
 export interface BloomConfig {
+    font: FontConfig;
     petals: Petal[];
 }
 
@@ -12,6 +13,11 @@ export interface Petal {
 export interface PetalMapping {
     from: string;
     to: string;
+}
+
+export interface FontConfig {
+    face: string;
+    size: number;
 }
 
 export type PetalFormat = "json" | "toml" | "ghostty" | "css";

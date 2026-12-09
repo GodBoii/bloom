@@ -1,5 +1,8 @@
 {
-    "font": "JetBrains Mono",
+    "font": {
+        "face": "Fira Code",
+        "size": 14
+    },
     "petals": [
         {
             "name": "zed",
@@ -7,12 +10,31 @@
             "format": "json",
             "mappings": [
                 {
-                    "from": "font",
+                    "from": "font.face",
                     "to": "ui_font_family"
                 },
                 {
-                    "from": "font",
+                    "from": "font.size",
+                    "to": "ui_font_size"
+                },
+                {
+                    "from": "font.face",
                     "to": "buffer_font_family"
+                },
+                {
+                    "from": "font.size",
+                    "to": "buffer_font_size"
+                }
+            ]
+        },
+        {
+            "name": "ghostty",
+            "path": "~/.config/ghostty/config",
+            "format": "ghostty",
+            "mappings": [
+                {
+                    "from": "font.face",
+                    "to": "font-family"
                 }
             ]
         }
