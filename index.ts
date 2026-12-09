@@ -34,11 +34,11 @@ const cli = yargs(argv)
         (cmd) => cmd.option("font", {
             type: "string",
             alias: "f",
-            describe: "Override the configured font for this apply",
+            describe: "Apply and save a new font face",
         }),
         ({ font }) => runCommand(async () => {
             const bloom = await Bloom.create();
-            await bloom.apply({ font });
+            await bloom.apply({ "font.face": font });
         }),
     )
     .command(

@@ -129,28 +129,31 @@ describe("Bloom CLI", () => {
     });
 
 
-    test("temporarily overrides the configured font", async () => {
+    test("applies and saves the configured font face", async () => {
         const settings = join(cwd, "settings.json");
         const configPath = join(cwd, "config.json");
         const configText = JSON.stringify({
-            font: "Configured font",
+            font: { face: "Configured font", size: 14 },
             petals: [{
                 name: "test-editor",
                 path: settings,
-                mappings: [{ from: "font", to: "ui_font_family" }],
+                mappings: [{ from: "font.face", to: "ui_font_family" }],
             }],
         });
         await Bun.write(settings, '{"ui_font_family":"Old font"}');
         await Bun.write(configPath, configText);
 
-        const result = await runCli(["apply", "--font", "Temporary font"]);
+        const result = await runCli(["apply", "-f", "Fira Code"]);
 
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         expect(await Bun.file(settings).json()).toEqual({
-            ui_font_family: "Temporary font",
+            ui_font_family: "Fira Code",
         });
-        expect(await Bun.file(configPath).text()).toBe(configText);
+        expect(await Bun.file(configPath).json()).toEqual({
+            ...JSON.parse(configText),
+            font: { face: "Fira Code", size: 14 },
+        });
     });
 
     test("applies and reverts a Ghostty petal without reformatting it", async () => {

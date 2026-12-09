@@ -85,9 +85,9 @@ export class Bloom {
     /**
      * Applies configured values to every petal destination.
      *
-     * Overrides are written only to the in-memory Bloom configuration before
-     * mappings are resolved; they do not modify the source `config.json`. Petals
-     * are processed sequentially, and each destination is backed up before its
+     * Overrides are applied in memory before mappings are resolved and saved to
+     * the Bloom config only after all petals succeed. Petals are processed
+     * sequentially, and each destination is backed up before its
      * mapped values are written. The Bloom configuration clone is cleaned up
      * before this method resolves or rejects.
      *
@@ -102,15 +102,18 @@ export class Bloom {
      * await bloom.apply();
      * ```
      *
-     * @example Override a configured value for one run.
+     * @example Apply and save a new font face.
      * ```ts
-     * await bloom.apply({ font: "SF Mono" });
+     * await bloom.apply({ "font.face": "SF Mono" });
      * ```
      */
     public async apply(args: Record<string, JsonValue | undefined> = {}): Promise<void> {
         try {
+            let hasOverrides = false;
             for (const [path, value] of Object.entries(args)) {
-                if (value !== undefined) this._config.set(path, value);
+                if (value === undefined) continue;
+                this._config.set(path, value);
+                hasOverrides = true;
             }
 
             const { petals } = this.config;
@@ -122,6 +125,8 @@ export class Bloom {
             for (const { petal, mappings } of applications) {
                 await this.applyPetal(petal, mappings);
             }
+
+            if (hasOverrides) await this._config.apply(fh.CONFIG_PATH);
         } finally {
             await this.clean();
         }
