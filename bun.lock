@@ -5,6 +5,7 @@
     "": {
       "name": "bloom",
       "dependencies": {
+        "@decimalturn/toml-patch": "^3.3.6",
         "dot-prop": "^10.2.0",
         "jsonc-parser": "^3.3.1",
         "yargs": "^18.2.0",
@@ -19,6 +20,8 @@
     },
   },
   "packages": {
+    "@decimalturn/toml-patch": ["@decimalturn/toml-patch@3.3.6", "", {}, "sha512-x73HVxlKdeiM7bXkMbnfx/DrT8+T2Yao8YDLBTv+k/YlhBJFad+FbbX5olzjwveqUTyA2doJiUZXy7yI3V+QPg=="],
+
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 
     "@types/node": ["@types/node@26.6.6", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog=="],

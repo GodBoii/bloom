@@ -2,11 +2,12 @@ import type { BloomConfig, Petal } from "./models/BloomConfig";
 import type { JsonContent, JsonValue } from "./models/Contents/JsonContent";
 import { GhosttyEditor } from "./services/Editors/GhosttyEditor";
 import { JsonEditor } from "./services/Editors/JsonEditor";
+import { TomlEditor } from "./services/Editors/TomlEditor";
 import * as fh from "./utils/file";
 import { isBloomConfig } from "./utils/validation";
 
 /** Maps petal format keys to editor instances. The keys also define {@link SupportedFormat}. */
-const editors = { json: new JsonEditor(), ghostty: new GhosttyEditor() };
+const editors = { json: new JsonEditor(), ghostty: new GhosttyEditor(), toml: new TomlEditor() };
 
 type SupportedFormat = keyof typeof editors;
 
@@ -66,10 +67,11 @@ export class Bloom {
      * await bloom.open({ peek: true, petals: false });
      * ```
      */
-    public async open({ peek, petals }: { peek: boolean | undefined; petals: boolean | undefined; }) {
+    public async open({ peek, petals, path }: { peek: boolean | undefined; petals: boolean | undefined; path: string | undefined; }) {
         const outputs = [
             { enabled: peek, value: this._config.read() },
             { enabled: petals, value: this._config.read("petals") },
+            { enabled: path, value: path === undefined ? () => { } : this._config.read(path) }
         ].filter(({ enabled }) => enabled);
 
         try {

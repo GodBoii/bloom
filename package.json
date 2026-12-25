@@ -15,6 +15,7 @@
         "typescript": "^5"
     },
     "dependencies": {
+        "@decimalturn/toml-patch": "^3.3.6",
         "dot-prop": "^10.2.0",
         "jsonc-parser": "^3.3.1",
         "yargs": "^18.2.0"
