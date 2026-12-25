@@ -83,7 +83,7 @@ export async function init(): Promise<void> {
     await mkdir(BLOOM_TEMP_PATH, { recursive: true });
     await mkdir(dirname(CONFIG_PATH), { recursive: true });
 
-    const defaults = { font: { face: "Fira Code", size: 14 }, petals: [] };
+    const defaults = { font: { face: "JetBrains Mono", size: 13 }, petals: [] };
     try {
         await writeFile(CONFIG_PATH, `${JSON.stringify(defaults, null, 4)}\n`, { flag: "wx" });
     } catch (error) {

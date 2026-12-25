@@ -11,26 +11,16 @@ With [Bun](https://bun.com) installed, run these from the repo root:
 ```sh
 bun install
 ./install.sh
+bloom --help
 ```
 
 The script builds a standalone `bloom` executable and installs it in Bun’s `bin` directory (`~/.bun/bin` by default). Make sure that directory is on your `PATH`.
-
-## A little everyday use
-
-| Command | What it does |
-| --- | --- |
-| `bloom` | Open `~/.config/bloom/config.json` in your editor (`VISUAL` or `EDITOR`). |
-| `bloom --peek` | Print Bloom’s config without opening an editor. |
-| `bloom --petals` (`-p`) | List your linked app configs. |
-| `bloom apply` | Apply your saved preferences to your petals. |
-| `bloom apply -f "Fira Code"` | Apply a new font face and save it to Bloom’s config. |
-| `bloom revert ghostty` | Restore the previous saved version of the `ghostty` petal, if a backup exists. |
 
 On first use, Bloom creates a starter config with no petals. Here’s a small example that links Ghostty to Bloom’s shared font preference:
 
 ```json
 {
-    "font": { "face": "Fira Code", "size": 14 },
+    "font": { "face": "JetBrains Mono", "size": 13 },
     "petals": [
         {
             "name": "ghostty",
@@ -46,10 +36,11 @@ On first use, Bloom creates a starter config with no petals. Here’s a small ex
 
 Set `format` on each petal to tell Bloom how to edit its config file:
 
-| `format` | Supports | Example |
-| --- | --- | --- |
-| `json` | JSON and JSON with comments (JSONC) | Zed’s `settings.json` |
-| `ghostty` | Ghostty’s `key = value` config | `~/.config/ghostty/config` |
+|`format` | Supports |
+| --- | --- | 
+| `json` | JSON and JSON with comments (JSONC) |
+| `ghostty` | Ghostty’s `key = value` config |
+| `toml` | Toml config files with comments support |
 
 If you leave `format` out, Bloom uses `json`. Use `"json"` for JSONC files too.
 
@@ -59,7 +50,7 @@ You can ask anyone who’s ever worked with me on a project or even spent a litt
 
 Unfortunately, it was getting pretty tiring to go between three config files to change my font, knowing I could change it multiple times a **day** 😅.
 
-![Me choosing my forever font: Fira Code at 9, JetBrains Mono at noon, and Fira Code again at 5](./font-meme.svg)
+![Me choosing my forever font: JetBrains Mono at 9, JetBrains Mono at noon, and JetBrains Mono again at 5](./font-meme.svg)
 
 ## Why TypeScript and Bun?
 
@@ -92,7 +83,9 @@ I only have a few things I’m thinking of implementing right now:
 
 - [ ] Add a JSON Schema for autocomplete in Bloom config. Link it via `$schema`, suggest registered petal formats, and retain runtime validation.
 - [ ] Add `bloom set <path> <value>` to save a single value in Bloom’s config without applying it to any petals. Run `bloom apply` separately to sync the change.
+- [ ] Retrieve themes and fonts available on a system and give autocomplete when filling the config file.
 - [ ] Better feedback and visuals when commands run.
+- [ ] Create a small landing page and documentation for you guys to use the app.
 
 For the rest, I was hoping to let people give me ideas and even contribute to the project.
 

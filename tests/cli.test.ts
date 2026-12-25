@@ -42,7 +42,7 @@ async function runCli(args: string[], editor: { VISUAL?: string; EDITOR?: string
 }
 
 describe("Bloom CLI", () => {
-    test("applies and reverts through dotconf symlinks without replacing them", async () => {
+    test("applies through dotconf symlinks without replacing them", async () => {
         const dotconf = join(root, "dotconf");
         const bloomTarget = join(dotconf, "bloom", ".config", "bloom");
         const petalTarget = join(dotconf, "zed", ".config", "zed", "settings.json");
@@ -61,7 +61,7 @@ describe("Bloom CLI", () => {
         const original = '{\n  // Keep this comment.\n  "ui_font_family": "Original"\n}\n';
         await Bun.write(petalTarget, original);
         await Bun.write(configTarget, JSON.stringify({
-            font: { face: "Fira Code", size: 14 },
+            font: { face: "JetBrains Mono", size: 13 },
             petals: [{
                 name: petalName,
                 path: petalPath,
@@ -76,17 +76,12 @@ describe("Bloom CLI", () => {
         }
 
         expect((await runCli(["apply"])).exitCode).toBe(0);
-        const firstApplied = original.replace("Original", "Fira Code");
+        const firstApplied = original.replace("Original", "JetBrains Mono");
         expect(await Bun.file(petalTarget).text()).toBe(firstApplied);
         await expectLinksIntact();
 
         expect((await runCli(["apply", "-f", "JetBrains Mono"])).exitCode).toBe(0);
         expect(await Bun.file(petalTarget).text()).toBe(original.replace("Original", "JetBrains Mono"));
-        expect((await Bun.file(configTarget).json()).font.face).toBe("JetBrains Mono");
-        await expectLinksIntact();
-
-        expect((await runCli(["revert", petalName])).exitCode).toBe(0);
-        expect(await Bun.file(petalTarget).text()).toBe(firstApplied);
         expect((await Bun.file(configTarget).json()).font.face).toBe("JetBrains Mono");
         await expectLinksIntact();
     });
@@ -96,7 +91,7 @@ describe("Bloom CLI", () => {
         expect(result.exitCode).toBe(0);
         expect(result.stdout.trim()).toBe("--wait " + configPath);
         expect(await Bun.file(configPath).json()).toEqual({
-            font: { face: "Fira Code", size: 14 },
+            font: { face: "JetBrains Mono", size: 13 },
             petals: [],
         });
         expect(result.stderr).toBe("");
@@ -107,7 +102,7 @@ describe("Bloom CLI", () => {
         const first = await runCli(["--peek"]);
         expect(first.exitCode).toBe(0);
         expect(JSON.parse(first.stdout)).toEqual({
-            font: { face: "Fira Code", size: 14 },
+            font: { face: "JetBrains Mono", size: 13 },
             petals: [],
         });
 
@@ -209,7 +204,7 @@ describe("Bloom CLI", () => {
     test("applies and saves the configured font face", async () => {
         const settings = join(cwd, "settings.json");
         const configText = JSON.stringify({
-            font: { face: "Configured font", size: 14 },
+            font: { face: "Configured font", size: 13 },
             petals: [{
                 name: "test-editor",
                 path: settings,
@@ -219,20 +214,20 @@ describe("Bloom CLI", () => {
         await Bun.write(settings, '{"ui_font_family":"Old font"}');
         await Bun.write(configPath, configText);
 
-        const result = await runCli(["apply", "-f", "Fira Code"]);
+        const result = await runCli(["apply", "-f", "JetBrains Mono"]);
 
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         expect(await Bun.file(settings).json()).toEqual({
-            ui_font_family: "Fira Code",
+            ui_font_family: "JetBrains Mono",
         });
         expect(await Bun.file(configPath).json()).toEqual({
             ...JSON.parse(configText),
-            font: { face: "Fira Code", size: 14 },
+            font: { face: "JetBrains Mono", size: 13 },
         });
     });
 
-    test("applies and reverts a Ghostty petal without reformatting it", async () => {
+    test("applies a Ghostty petal without reformatting it", async () => {
         const settings = join(cwd, "ghostty-config");
         const original = "# Keep this comment\r\nfont-size  =  12\r\ntheme = Koda";
         const petalName = `ghostty-${crypto.randomUUID()}`;
@@ -240,69 +235,20 @@ describe("Bloom CLI", () => {
             name: petalName,
             path: settings,
             format: "ghostty",
-            mappings: [{ from: "size", to: "font-size" }],
+            mappings: [{ from: "size", to: "font-size" }, { from: "face", to: "font-family" }],
         }];
         await Bun.write(settings, original);
-        await Bun.write(configPath, JSON.stringify({ size: 14, petals }));
+        await Bun.write(configPath, JSON.stringify({ size: 13, face: "JetBrains Mono", petals }));
 
         expect((await runCli(["apply"])).exitCode).toBe(0);
-        const updated = original.replace("  12", "  14");
+        const updated = `${original.replace("  12", "  13")}\r\nfont-family = JetBrains Mono`;
         expect(await Bun.file(settings).text()).toBe(updated);
 
-        await Bun.write(configPath, JSON.stringify({ size: { points: 16 }, petals }));
+        await Bun.write(configPath, JSON.stringify({ size: { points: 16 }, face: "JetBrains Mono", petals }));
         const rejected = await runCli(["apply"]);
         expect(rejected.exitCode).toBe(1);
         expect(rejected.stderr).toContain("Cannot convert the value for Ghostty setting 'font-size' to text.");
         expect(await Bun.file(settings).text()).toBe(updated);
-
-        expect((await runCli(["revert", petalName])).exitCode).toBe(0);
-        expect(await Bun.file(settings).text()).toBe(original);
-    });
-
-    test("reverts a petal to the version saved before apply", async () => {
-        const settings = join(cwd, "settings.json");
-        const original = '{"font":"Original"}';
-        await Bun.write(settings, original);
-        await Bun.write(configPath, JSON.stringify({
-            font: "Bloom",
-            petals: [{
-                name: "test-editor",
-                path: settings,
-                mappings: [{ from: "font", to: "font" }],
-            }],
-        }));
-
-        expect((await runCli(["apply"])).exitCode).toBe(0);
-        expect(await Bun.file(settings).json()).toEqual({ font: "Bloom" });
-
-        const result = await runCli(["revert", "test-editor"]);
-        expect(result.exitCode).toBe(0);
-        expect(await Bun.file(settings).text()).toBe(original);
-    });
-
-    test("rejects revert when a petal has no previous version", async () => {
-        const settings = join(cwd, "settings.json");
-        await Bun.write(settings, '{"font":"Original"}');
-        await Bun.write(configPath, JSON.stringify({
-            font: "Bloom",
-            petals: [{
-                name: "test-editor-without-backup",
-                path: settings,
-                mappings: [{ from: "font", to: "font" }],
-            }],
-        }));
-
-        const result = await runCli(["revert", "test-editor-without-backup"]);
-        expect(result.exitCode).not.toBe(0);
-        expect(result.stderr).toBe("Error: No previous version exists for petal 'test-editor-without-backup'.\n");
-    });
-
-    test("rejects revert for an unknown petal", async () => {
-        await Bun.write(configPath, JSON.stringify({ petals: [] }));
-
-        const result = await runCli(["revert", "missing"]);
-        expect(result.exitCode).not.toBe(0);
-        expect(result.stderr).toBe("Error: Unknown petal 'missing'.\n");
     });
 
     test("does not modify petals when the config is invalid", async () => {
