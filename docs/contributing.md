@@ -67,4 +67,4 @@ Not sure where to start? Open an [issue](https://github.com/proudhAteR/bloom/iss
 
 ## License
 
-Bloom is open source under the MIT License.
+Bloom is open source under the [MIT License](../LICENSE).

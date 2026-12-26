@@ -63,3 +63,7 @@ For the rest, I was hoping to let people give me ideas and even contribute to th
 ### Will you rewrite it in Rust?
 
 It is definitely something I want to do, but I do not know if it will ever be public. This is, in my opinion, a really good project for learning a language.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
