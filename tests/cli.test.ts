@@ -28,10 +28,20 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
 });
 
-async function runCli(args: string[], editor: { VISUAL?: string; EDITOR?: string; } = {}) {
+async function runCli(args: string[], overrides: Record<string, string | undefined> = {}) {
+    const env: Record<string, string | undefined> = {
+        ...process.env,
+        HOME: home,
+        TMPDIR: root,
+        VISUAL: "",
+        EDITOR: "",
+        ...overrides,
+    };
+    for (const key of Object.keys(env)) if (env[key] === undefined) delete env[key];
+
     const child = Bun.spawn([process.execPath, entryPoint, ...args], {
         cwd,
-        env: { ...process.env, HOME: home, TMPDIR: root, VISUAL: "", EDITOR: "", ...editor },
+        env,
         stdout: "pipe",
         stderr: "pipe",
     });
@@ -177,6 +187,22 @@ describe("Bloom CLI", () => {
 
         expect(result.exitCode).toBe(0);
         expect(JSON.parse(result.stdout)).toBe("CLI test font");
+        expect(result.stderr).toBe("");
+    });
+
+    test("peek highlights JSON output when color is enabled", async () => {
+        await Bun.write(configPath, '{"font":{"face":"CLI test font","size":13}}');
+        const result = await runCli(["peek", "-q", "font"], {
+            FORCE_COLOR: "1",
+            NO_COLOR: undefined,
+            TERM: "xterm-256color",
+        });
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("\x1b[");
+        expect(result.stdout.replace(/\x1b\[[0-9;]*m/g, "")).toBe(
+            JSON.stringify({ face: "CLI test font", size: 13 }, null, 2) + "\n",
+        );
         expect(result.stderr).toBe("");
     });
 

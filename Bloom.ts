@@ -1,3 +1,4 @@
+import { colorize } from "json-colorizer";
 import { peekPaths, type PeekOptions } from "./cli/options";
 import type { BloomConfig, Petal } from "./models/BloomConfig";
 import type { JsonContent, JsonValue } from "./models/Contents/JsonContent";
@@ -43,7 +44,8 @@ export class Bloom {
      *
      * With no options, prints the complete config. Selections follow option
      * declaration order, with repeated queries in the order given. Each value is
-     * formatted separately as JSON. A missing static path prints `undefined`.
+     * formatted separately as JSON, with color when the terminal supports it.
+     * A missing static path prints `undefined`.
      * Bloom resolves all queries before printing the first result.
      *
      * @param options Controls which configuration values are printed.
@@ -66,7 +68,15 @@ export class Bloom {
                 ? paths.map(path => readConfigPath(this._config, path))
                 : [this._config.read()];
 
-            for (const value of outputs) console.log(JSON.stringify(value, null, 2));
+            const highlight = Bun.enableANSIColors
+                && !process.env.NO_COLOR
+                && process.env.TERM !== "dumb";
+
+            for (const value of outputs) {
+                const serialized = JSON.stringify(value, null, 2);
+                console.log(serialized === undefined ? serialized
+                    : highlight ? colorize(serialized) : serialized);
+            }
         } finally {
             await this.clean();
         }
