@@ -18,7 +18,9 @@ The script builds a standalone `bloom` executable and installs it in Bun’s `bi
 
 Run `bloom` or `bloom --help` to see the command menu.
 
-Run `bloom edit` to open `~/.config/bloom/config.json`. Here’s a template you can use to link Ghostty to Bloom’s shared font setting.
+Run `bloom edit` to open `~/.config/bloom/config.json`. If the file is missing, Bloom creates it from [the starter config](./config/base.json). Updating Bloom leaves existing configs untouched.
+
+Fill in the blank petal to link your first app. `bloom apply` skips a completely blank entry. Once you start filling it in, provide a name, path, and at least one mapping. Here’s how to link Ghostty to Bloom’s shared font setting.
 
 ```json
 {

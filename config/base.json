@@ -1,0 +1,21 @@
+{
+    "theme": {
+        "palette": "",
+        "variant": "",
+        "presets": {
+            "palettes": {}
+        }
+    },
+    "font": {
+        "face": "",
+        "size": 13
+    },
+    "petals": [
+        {
+            "name": "",
+            "path": "",
+            "mappings": [],
+            "format": ""
+        }
+    ]
+}

@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, readdir, readlink, rm, rmdir, symlink } from "node:fs/p
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import baseConfig from "../config/base.json";
+import { isBloomConfig } from "../utils/validation";
 
 const entryPoint = fileURLToPath(new URL("../index.ts", import.meta.url));
 
@@ -95,27 +97,51 @@ describe("Bloom CLI", () => {
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout.trim()).toBe("--wait " + configPath);
-        expect(await Bun.file(configPath).json()).toEqual({
-            font: { face: "JetBrains Mono", size: 13 },
-            petals: [],
-        });
+        expect(await Bun.file(configPath).json()).toEqual(baseConfig);
         expect(result.stderr).toBe("");
     });
 
     test("seeds a missing config on peek and preserves an existing config", async () => {
         await rm(dirname(configPath), { recursive: true });
-        const first = await runCli(["peek", "--query", "font"]);
+        const first = await runCli(["peek"]);
         expect(first.exitCode).toBe(0);
-        expect(JSON.parse(first.stdout)).toEqual({ face: "JetBrains Mono", size: 13 });
-        expect(await Bun.file(configPath).json()).toEqual({
-            font: { face: "JetBrains Mono", size: 13 },
-            petals: [],
-        });
+        expect(JSON.parse(first.stdout)).toEqual(baseConfig);
+        expect(await Bun.file(configPath).json()).toEqual(baseConfig);
 
         const custom = '{\n  // Preserve this comment.\n  "petals": []\n}\n';
         await Bun.write(configPath, custom);
         expect((await runCli(["peek", "-p"])).exitCode).toBe(0);
         expect(await Bun.file(configPath).text()).toBe(custom);
+    });
+
+    test("the starter config passes validation without accessing any linked files", () => {
+        expect(isBloomConfig(baseConfig)).toBe(true);
+    });
+
+    test("skips blank petals and infers a format left empty on a configured petal", async () => {
+        const path = join(cwd, "app.toml");
+        const config = {
+            value: "blue",
+            petals: [
+                { name: "", path: "", mappings: [], format: "" },
+                { name: "app", path, mappings: [{ from: "value", to: "color" }], format: "" },
+            ],
+        };
+        await Bun.write(configPath, JSON.stringify(config));
+        await Bun.write(path, 'color = "red"\n');
+
+        expect((await runCli(["apply"])).exitCode).toBe(0);
+        expect(await Bun.file(path).text()).toBe('color = "blue"\n');
+        expect(await Bun.file(configPath).json()).toEqual(config);
+    });
+
+    test("rejects a partially filled petal", async () => {
+        const petals = [{ name: "app", path: "", mappings: [], format: "" }];
+        await Bun.write(configPath, JSON.stringify({ petals }));
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("valid petals and mappings");
     });
 
     test("falls back to EDITOR when VISUAL is unset", async () => {

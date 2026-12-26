@@ -5,7 +5,7 @@ import { JsonEditor } from "./services/Editors/JsonEditor";
 import { PetalBatch, type ResolvedMapping } from "./services/PetalBatch";
 import { readConfigPath } from "./utils/configPath";
 import * as fh from "./utils/file";
-import { isBloomConfig } from "./utils/validation";
+import { isBlankPetal, isBloomConfig } from "./utils/validation";
 
 /**
  * Reads Bloom's JSON/JSONC config and applies mappings to JSON, Ghostty, and TOML petals.
@@ -104,7 +104,7 @@ export class Bloom {
                 hasOverrides = true;
             }
 
-            await this.batch(this.config.petals);
+            await this.batch(this.config.petals.filter(petal => !isBlankPetal(petal)));
 
             if (hasOverrides) await this._config.apply(fh.CONFIG_PATH);
         } finally {
@@ -137,8 +137,9 @@ export class Bloom {
     /**
      * Returns the validated in-memory Bloom configuration.
      *
-     * Validation ensures every petal has a name, destination path, and at least
-     * one valid source-to-target mapping.
+     * Blank starter petals remain visible in the config and are skipped by
+     * {@link apply}. Every other petal requires a name, destination path, and
+     * at least one mapping with nonblank `from` and `to` fields.
      *
      * @returns The parsed and validated Bloom configuration.
      * @throws A {@link TypeError} when petals or mappings are malformed.

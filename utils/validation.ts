@@ -9,11 +9,21 @@ export function isRecord(value: unknown): value is Record<string, JsonValue> {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export function isBloomConfig(value: JsonValue): value is BloomConfig & JsonValue {
-    if (!isRecord(value) || !Array.isArray(value.petals)) return false;
+/**
+ * Identifies an unused petal in the starter config. Filling in any field
+ * makes the entry subject to the usual path and mapping requirements.
+ */
+export function isBlankPetal(value: unknown): boolean {
+    return isRecord(value)
+        && value.name === ""
+        && value.path === ""
+        && (value.format === undefined || value.format === "")
+        && Array.isArray(value.mappings)
+        && value.mappings.length === 0;
+}
 
-    return value.petals.every((petal) =>
-        isRecord(petal)
+function isConfiguredPetal(petal: JsonValue): boolean {
+    return isRecord(petal)
         && isNonEmptyString(petal.name)
         && isNonEmptyString(petal.path)
         && (petal.format === undefined || petal.format === "" || isNonEmptyString(petal.format))
@@ -23,6 +33,11 @@ export function isBloomConfig(value: JsonValue): value is BloomConfig & JsonValu
             isRecord(mapping)
             && isNonEmptyString(mapping.from)
             && isNonEmptyString(mapping.to)
-        )
-    );
+        );
+}
+
+export function isBloomConfig(value: JsonValue): value is BloomConfig & JsonValue {
+    return isRecord(value)
+        && Array.isArray(value.petals)
+        && value.petals.every(petal => isBlankPetal(petal) || isConfiguredPetal(petal));
 }

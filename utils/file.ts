@@ -2,6 +2,7 @@ import type { BunFile } from "bun";
 import { mkdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import baseConfig from "../config/base.json";
 
 /** Extensions used by Bloom-managed temporary files. */
 export type FileExtension = "tmp" | "bak";
@@ -78,14 +79,21 @@ export async function open(ps: string | undefined, path: string = CONFIG_PATH): 
         throw new Error(`Editor ${editor} exited with code ${exitCode}.`);
 }
 
-/** Creates Bloom's temporary directory and seeds the config if it is missing. */
+/**
+ * Creates Bloom's working directories and seeds a missing config from
+ * `config/base.json`. The template is bundled into the standalone executable.
+ *
+ * Exclusive creation leaves an existing config untouched, even when two
+ * commands initialize Bloom at the same time.
+ *
+ * @throws If a directory or the initial config cannot be created.
+ */
 export async function init(): Promise<void> {
     await mkdir(BLOOM_TEMP_PATH, { recursive: true });
     await mkdir(dirname(CONFIG_PATH), { recursive: true });
 
-    const defaults = { font: { face: "JetBrains Mono", size: 13 }, petals: [] };
     try {
-        await writeFile(CONFIG_PATH, `${JSON.stringify(defaults, null, 4)}\n`, { flag: "wx" });
+        await writeFile(CONFIG_PATH, `${JSON.stringify(baseConfig, null, 4)}\n`, { flag: "wx" });
     } catch (error) {
         if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
             throw error;
