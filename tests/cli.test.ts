@@ -86,7 +86,7 @@ describe("Bloom CLI", () => {
         await expectLinksIntact();
     });
     test("creates the config before opening the editor and forwards editor arguments", async () => {
-        const result = await runCli([], { VISUAL: "echo --wait", EDITOR: "false" });
+        const result = await runCli(["edit"], { VISUAL: "echo --wait", EDITOR: "false" });
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout.trim()).toBe("--wait " + configPath);
@@ -99,33 +99,62 @@ describe("Bloom CLI", () => {
 
     test("seeds a missing config on peek and preserves an existing config", async () => {
         await rm(dirname(configPath), { recursive: true });
-        const first = await runCli(["--peek"]);
+        const first = await runCli(["peek", "--query", "font"]);
         expect(first.exitCode).toBe(0);
-        expect(JSON.parse(first.stdout)).toEqual({
+        expect(JSON.parse(first.stdout)).toEqual({ face: "JetBrains Mono", size: 13 });
+        expect(await Bun.file(configPath).json()).toEqual({
             font: { face: "JetBrains Mono", size: 13 },
             petals: [],
         });
 
         const custom = '{\n  // Preserve this comment.\n  "petals": []\n}\n';
         await Bun.write(configPath, custom);
-        expect((await runCli(["--peek"])).exitCode).toBe(0);
+        expect((await runCli(["peek", "-p"])).exitCode).toBe(0);
         expect(await Bun.file(configPath).text()).toBe(custom);
     });
 
     test("falls back to EDITOR when VISUAL is unset", async () => {
-        const result = await runCli([], { EDITOR: "echo" });
+        const result = await runCli(["edit"], { EDITOR: "echo" });
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout.trim()).toBe(configPath);
     });
 
-    test("prints config with --peek without launching the editor", async () => {
-        await Bun.write(configPath, '{"font":"CLI test font"}');
-        await Bun.write(join(cwd, "config.json"), "{}");
-        const result = await runCli(["--peek"], { VISUAL: "false" });
+    test.each(["--editor", "-e"])("edit uses %s before VISUAL and EDITOR", async (flag) => {
+        const result = await runCli(["edit", flag, "echo"], { VISUAL: "false", EDITOR: "false" });
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout.trim()).toBe(configPath);
+    });
+
+    test("bare peek prints the complete config without editing the source", async () => {
+        const config = { font: { face: "SF Mono", size: 13 }, petals: [], enabled: false };
+        const source = `// Keep this comment\n${JSON.stringify(config)}\n`;
+        await Bun.write(configPath, source);
+
+        const result = await runCli(["peek"], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
-        expect(JSON.parse(result.stdout)).toEqual({ font: "CLI test font" });
+        expect(result.stdout).toBe(JSON.stringify(config, null, 2) + "\n");
+        expect(result.stderr).toBe("");
+        expect(await Bun.file(configPath).text()).toBe(source);
+    });
+
+    test("peek prints a nested config value without launching the editor", async () => {
+        await Bun.write(configPath, '{"font":{"face":"CLI test font"}}');
+        await Bun.write(join(cwd, "config.json"), "{}");
+        const result = await runCli(["peek", "-q", "font.face"], { VISUAL: "false" });
+
+        expect(result.exitCode).toBe(0);
+        expect(JSON.parse(result.stdout)).toBe("CLI test font");
+        expect(result.stderr).toBe("");
+    });
+
+    test("peek keeps repeated queries in order without falling back to the full config", async () => {
+        await Bun.write(configPath, '{"enabled":false,"count":0,"petals":[]}');
+        const result = await runCli(["peek", "--no-petals", "-q", "enabled", "-q", "count"]);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toBe("false\n0\n");
         expect(result.stderr).toBe("");
     });
 
@@ -134,7 +163,7 @@ describe("Bloom CLI", () => {
             configPath,
             '{"font":"CLI test font","petals":[{"name":"test-editor","path":"settings.json","mappings":[{"from":"font","to":"font"}]}]}',
         );
-        const result = await runCli([flag], { VISUAL: "false" });
+        const result = await runCli(["peek", flag], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
         expect(JSON.parse(result.stdout)).toEqual([{
@@ -146,16 +175,16 @@ describe("Bloom CLI", () => {
         expect(result.stderr).toBe("");
     });
 
-    test("runs both config actions when both flags are set", async () => {
+    test("peek prints petals before the query result when both flags are set", async () => {
         await Bun.write(
             configPath,
             '{"font":"CLI test font","petals":[{"name":"test-editor","path":"settings.json","mappings":[{"from":"font","to":"font"}]}]}',
         );
-        const result = await runCli(["--peek", "--petals"], { VISUAL: "false" });
+        const result = await runCli(["peek", "--query", "font", "--petals"], { VISUAL: "false" });
 
         expect(result.exitCode).toBe(0);
-        expect(result.stdout).toContain("CLI test font");
-        expect(result.stdout.match(/test-editor/g)).toHaveLength(2);
+        const { petals } = await Bun.file(configPath).json();
+        expect(result.stdout.trim()).toBe(JSON.stringify(petals, null, 2) + '\n"CLI test font"');
         expect(result.stderr).toBe("");
     });
 
@@ -342,13 +371,30 @@ palette = 'old' # active palette
         expect(await Bun.file(settings).text()).toBe(originalSettings);
     });
 
-    test("shows help without a config file or an editor", async () => {
-        const result = await runCli(["--help"]);
+    test("shows the same plain menu for bare bloom and help when piped", async () => {
+        const result = await runCli([]);
 
         expect(result.exitCode).toBe(0);
-        expect(result.stdout).toContain("--peek");
+        expect(result.stdout).toContain("bloom <command> [options]");
+        for (const command of ["edit", "peek", "apply"]) {
+            expect(result.stdout).toContain(`bloom ${command}`);
+        }
+        expect(result.stdout).toContain("bloom peek -q font.face");
+        expect(result.stdout).not.toContain("\x1b[");
+        expect(result.stdout).not.toContain("█");
+        expect(await runCli(["--help"])).toEqual(result);
+        expect(await runCli(["-h"])).toEqual(result);
         expect(await Bun.file(configPath).exists()).toBe(false);
         expect(result.stderr).toBe("");
+    });
+
+    test("keeps command help separate from the main menu", async () => {
+        const result = await runCli(["peek", "--help"]);
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("--petals");
+        expect(result.stdout).toContain("--query");
+        expect(result.stdout).not.toContain("bloom edit");
+        expect(await Bun.file(configPath).exists()).toBe(false);
     });
 
     test("rejects a misspelled option without launching the editor", async () => {
@@ -360,14 +406,14 @@ palette = 'old' # active palette
     });
 
     test("explains how to configure a missing editor", async () => {
-        const result = await runCli([]);
+        const result = await runCli(["edit"]);
 
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain("Set VISUAL or EDITOR");
     });
 
     test("reports an unsuccessful editor exit", async () => {
-        const result = await runCli([], { VISUAL: "false" });
+        const result = await runCli(["edit"], { VISUAL: "false" });
 
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain("exited with code 1");

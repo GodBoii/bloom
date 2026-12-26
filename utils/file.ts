@@ -61,8 +61,8 @@ export function sanitizeFileName(value: string): string {
 }
 
 /** Opens the original config in the user's editor and waits for it to exit. */
-export async function openInCodeEditor(path: string = CONFIG_PATH): Promise<void> {
-    const editor = process.env.VISUAL?.trim() || process.env.EDITOR?.trim();
+export async function open(ps: string | undefined, path: string = CONFIG_PATH): Promise<void> {
+    const editor = ps || process.env.VISUAL?.trim() || process.env.EDITOR?.trim();
     if (!editor)
         throw new Error("Set VISUAL or EDITOR to an editor executable, such as nano.");
 

@@ -1,3 +1,4 @@
+import { peekPaths, type PeekOptions } from "./cli/options";
 import type { BloomConfig, Petal } from "./models/BloomConfig";
 import type { JsonContent, JsonValue } from "./models/Contents/JsonContent";
 import { GhosttyEditor } from "./services/Editors/GhosttyEditor";
@@ -18,12 +19,11 @@ interface ResolvedMapping {
 }
 
 /**
- * Coordinates Bloom configuration, JSON editing, and petal application.
+ * Reads Bloom's JSON/JSONC config and applies mappings to JSON, Ghostty, and TOML petals.
  *
- * Instances own a temporary clone of the Bloom configuration. Use {@link create}
- * to initialize that clone and {@link clean} when the instance is no longer
- * needed. Configured values can be inspected with {@link config} or applied to
- * every configured petal with {@link apply}.
+ * {@link create} makes a temporary config clone. {@link apply}, {@link open},
+ * and {@link peek} clean it up automatically. If you only read {@link config},
+ * call {@link clean} when you're done with the instance.
  */
 export class Bloom {
     private constructor(private readonly _config: JsonContent) { }
@@ -31,8 +31,8 @@ export class Bloom {
     /**
      * Creates a Bloom instance from the configured JSON file.
      *
-     * The Bloom temporary directory is initialized before the configuration is
-     * parsed and cloned into a temporary working file.
+     * Initializes the temporary directory and creates a starter config if the
+     * file is missing, then parses and clones the config.
      *
      * @returns A Bloom instance backed by the parsed configuration clone.
      * @throws If the temporary directory cannot be initialized or the config
@@ -50,37 +50,32 @@ export class Bloom {
     }
 
     /**
-     * Prints selected portions of the Bloom configuration as formatted JSON.
+     * Prints the selections requested by `bloom peek` without opening an editor.
      *
-     * When `peek` is enabled, the complete configuration is printed. When
-     * `petals` is enabled, only the configured petals are printed. Both values
-     * are printed when both options are enabled. The configuration clone is
-     * cleaned up before this method resolves, including when printing fails.
+     * With no options, prints the complete config. Selections follow option
+     * declaration order, with repeated queries in the order given. Each value is
+     * formatted separately as JSON. A missing path prints `undefined`.
      *
      * @param options Controls which configuration values are printed.
-     * @param options.peek Whether to print the complete Bloom configuration.
-     * @param options.petals Whether to print only the configured petals.
-     * @returns A promise that resolves after output and cleanup complete.
+     * @param options.petals Print the configured petals (`--petals` or `-p`).
+     * @param options.query A path in Bloom's config (`--query` or `-q`).
      *
-     * @example Print the complete configuration.
+     * @example Print the first petal's name, as in `bloom peek -q 'petals[0].name'`.
      * ```ts
-     * await bloom.open({ peek: true, petals: false });
+     * const bloom = await Bloom.create();
+     * await bloom.peek({ query: "petals[0].name" });
      * ```
      */
-    public async open({ peek, petals, path }: { peek: boolean | undefined; petals: boolean | undefined; path: string | undefined; }) {
-        const outputs = [
-            { enabled: peek, value: this._config.read() },
-            { enabled: petals, value: this._config.read("petals") },
-            { enabled: path, value: path === undefined ? () => { } : this._config.read(path) }
-        ].filter(({ enabled }) => enabled);
-
+    public async peek(options: PeekOptions = {}) {
         try {
-            for (const { value } of outputs) {
-                const json = JSON.stringify(value, null, 2);
-                console.log(json);
-            }
+            const paths = peekPaths(options);
+            const outputs = paths.length
+                ? paths.map(path => this._config.read(path))
+                : [this._config.read()];
+
+            for (const value of outputs) console.log(JSON.stringify(value, null, 2));
         } finally {
-            await this.clean();
+            this.clean();
         }
     }
 
@@ -104,7 +99,7 @@ export class Bloom {
      * await bloom.apply();
      * ```
      *
-     * @example Apply and save a new font face.
+     * @example Apply and save a new font face, as in `bloom apply -f "SF Mono"`.
      * ```ts
      * await bloom.apply({ "font.face": "SF Mono" });
      * ```
@@ -134,35 +129,16 @@ export class Bloom {
         }
     }
 
-    /**
-     * Deletes the temporary Bloom configuration clone when it exists.
-     *
-     * The operation is idempotent and can be called during normal disposal or
-     * error recovery.
-     *
-     * @returns A promise that resolves after cleanup completes.
-     */
-    public async revert(name: string): Promise<void> {
+    public async open(editor: string | undefined) {
         try {
-            const petal = this.config.petals.find((candidate) => candidate.name === name);
-            if (!petal) throw new TypeError(`Unknown petal '${name}'.`);
-
-            const backupPath = fh.petalBackupPath(petal.name);
-            const backup = fh.fileFromPath(backupPath);
-            if (!(await backup.exists())) {
-                throw new Error(`No previous version exists for petal '${name}'.`);
-            }
-
-            const destination = fh.fileFromPath(petal.path);
-            const current = await destination.arrayBuffer();
-            const previous = await backup.arrayBuffer();
-            await Bun.write(destination, previous);
-            await Bun.write(backupPath, current);
-        } finally {
-            await this.clean();
+            await fh.open(editor);
+        }
+        finally {
+            this.clean()
         }
     }
 
+    /** Deletes the temporary Bloom config clone if it still exists. */
     public async clean() {
         await this._config.cleanup();
     }
