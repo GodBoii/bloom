@@ -1,22 +1,10 @@
 import { peekPaths, type PeekOptions } from "./cli/options";
 import type { BloomConfig, Petal } from "./models/BloomConfig";
 import type { JsonContent, JsonValue } from "./models/Contents/JsonContent";
-import { GhosttyEditor } from "./services/Editors/GhosttyEditor";
 import { JsonEditor } from "./services/Editors/JsonEditor";
-import { TomlEditor } from "./services/Editors/TomlEditor";
+import { PetalBatch, type ResolvedMapping } from "./services/PetalBatch";
 import * as fh from "./utils/file";
 import { isBloomConfig } from "./utils/validation";
-
-/** Maps petal format keys to editor instances. The keys also define {@link SupportedFormat}. */
-const editors = { json: new JsonEditor(), ghostty: new GhosttyEditor(), toml: new TomlEditor() };
-
-type SupportedFormat = keyof typeof editors;
-
-
-interface ResolvedMapping {
-    to: string;
-    value: JsonValue;
-}
 
 /**
  * Reads Bloom's JSON/JSONC config and applies mappings to JSON, Ghostty, and TOML petals.
@@ -45,7 +33,7 @@ export class Bloom {
      */
     public static async create(): Promise<Bloom> {
         await fh.init();
-        const config = await editors.json.clone(fh.CONFIG_PATH);
+        const config = await new JsonEditor().clone(fh.CONFIG_PATH);
         return new Bloom(config);
     }
 
@@ -82,11 +70,10 @@ export class Bloom {
     /**
      * Applies configured values to every petal destination.
      *
-     * Overrides are applied in memory before mappings are resolved and saved to
-     * the Bloom config only after all petals succeed. Petals are processed
-     * sequentially, and each destination is backed up before its
-     * mapped values are written. The Bloom configuration clone is cleaned up
-     * before this method resolves or rejects.
+     * Overrides take effect before Bloom resolves source paths.
+     * Bloom saves overrides to its own config only after every petal succeeds.
+     * A mapping error leaves all destinations and backups unchanged. A write
+     * failure during the commit can leave earlier destinations updated.
      *
      * @param args Config paths and optional JSON values to use for this run.
      * Entries whose value is `undefined` are ignored.
@@ -113,15 +100,7 @@ export class Bloom {
                 hasOverrides = true;
             }
 
-            const { petals } = this.config;
-            const applications = petals.map((petal) => ({
-                petal,
-                mappings: this.mappings(petal),
-            }));
-
-            for (const { petal, mappings } of applications) {
-                await this.applyPetal(petal, mappings);
-            }
+            await this.batch(this.config.petals);
 
             if (hasOverrides) await this._config.apply(fh.CONFIG_PATH);
         } finally {
@@ -129,6 +108,14 @@ export class Bloom {
         }
     }
 
+    /**
+     * Opens the original Bloom config and waits for the editor process to exit.
+     *
+     * @param editor An editor command, optionally including arguments. Pass
+     * `undefined` to use `VISUAL`, falling back to `EDITOR`.
+     * @throws If no editor is configured, the process cannot start, or it
+     * exits with a nonzero status.
+     */
     public async open(editor: string | undefined) {
         try {
             await fh.open(editor);
@@ -168,33 +155,52 @@ export class Bloom {
         return data;
     }
 
-
-    private mappings(petal: Petal): ResolvedMapping[] {
+    /**
+     * Resolves a petal's source paths against the current Bloom config.
+     *
+     * Each mapping receives its own copy of the selected value. This keeps
+     * edits to a nested destination from changing a preset used elsewhere.
+     *
+     * @param petal The petal whose mappings should be resolved.
+     * @returns Destination paths paired with their values in declaration order.
+     * @throws A {@link TypeError} identifying the petal and destination if a
+     * source path is missing or invalid.
+     */
+    private resolveMappings(petal: Petal): ResolvedMapping[] {
         return petal.mappings.map(({ from, to }) => {
-            const value = this._config.read(from);
+            try {
+                const value = this._config.read(from);
+                if (value === undefined)
+                    throw new TypeError(`Bloom config path '${from}' does not exist.`);
 
-            if (value === undefined)
-                throw new TypeError(`Bloom config path '${from}' does not exist.`);
-
-            return { to, value };
+                return { to, value: structuredClone(value) };
+            } catch (error) {
+                const reason = error instanceof Error ? error.message : String(error);
+                throw new TypeError(`Petal '${petal.name}', target '${to}': ${reason}`, { cause: error });
+            }
         });
     }
 
-    private async applyPetal(petal: Petal, mappings: ResolvedMapping[]): Promise<void> {
-        const format = (petal.format ?? "json") as SupportedFormat;
-        const content = await this.getEditor(format)
-            .clone(petal.path, petal.name);
+    /**
+     * Resolves all source paths before opening any application files, then
+     * prepares every edit before writting the first backup.
+     *
+     * @param petals The petals in configuration order. When several target the
+     * same file, each sees the edits prepared by the previous ones.
+     * @throws If any mapping fails to resolve or the batch cannot be staged,
+     * committed, or cleaned up.
+     */
+    private async batch(petals: Petal[]): Promise<void> {
+        const plan = petals.map(petal => ({ petal, mappings: this.resolveMappings(petal) }));
+        const batch = new PetalBatch();
 
         try {
-            mappings.forEach(({ to, value }) => content.set(to, value));
-            await Bun.write(fh.petalBackupPath(petal.name), content.snapshot);
-            await content.apply(petal.path);
+            for (const { petal, mappings } of plan) {
+                await batch.stage(petal, mappings);
+            }
+            await batch.commit();
         } finally {
-            await content.cleanup();
+            await batch.cleanup();
         }
-    }
-
-    private getEditor<F extends SupportedFormat>(format: F) {
-        return editors[format];
     }
 }

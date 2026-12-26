@@ -1,0 +1,110 @@
+import { realpath } from "node:fs/promises";
+import type { Petal } from "../models/BloomConfig";
+import type { FileContent } from "../models/Contents/FileContent";
+import type { JsonValue } from "../models/Contents/JsonContent";
+import { fileFromPath, petalBackupPath, resolveFilePath } from "../utils/file";
+import { GhosttyEditor } from "./Editors/GhosttyEditor";
+import { JsonEditor } from "./Editors/JsonEditor";
+import { TomlEditor } from "./Editors/TomlEditor";
+
+const editors = { json: new JsonEditor(), ghostty: new GhosttyEditor(), toml: new TomlEditor() };
+
+/** A destination path paired with a copy of the value selected from Bloom's config. */
+export interface ResolvedMapping {
+    to: string;
+    value: JsonValue;
+}
+
+/** Associates a petal with its pre-edit snapshot and rendered working file. */
+interface StagedPetal {
+    petal: Petal;
+    content: FileContent<unknown>;
+}
+
+/**
+ * Prepares the file changes for a single `bloom apply` run.
+ *
+ * Await each {@link stage} call in configuration order. Call {@link commit}
+ * only after every petal stages successfully. Always call {@link cleanup},
+ * including when preparation or writing fails.
+ *
+ * @example Apply a plan whose source paths have already been resolved.
+ * ```ts
+ * const batch = new PetalBatch();
+ * try {
+ *   for (const { petal, mappings } of plan) {
+ *     await batch.stage(petal, mappings);
+ *   }
+ *   await batch.commit();
+ * } finally {
+ *   await batch.cleanup();
+ * }
+ * ```
+ */
+export class PetalBatch {
+    private readonly staged: StagedPetal[] = [];
+    private readonly latestByPath = new Map<string, string>();
+
+    /**
+     * Applies a petal's mappings to a temporary copy of its destination.
+     *
+     * When two paths resolve to the same file, including through symlinks, the
+     * second petal starts from the first petal's staged result. The destination
+     * and its backup remain unchanged until {@link commit}.
+     *
+     * @param petal The application file to edit and the format to use.
+     * @param mappings Resolved values in the order the editor should apply them.
+     * @throws If the format is unknown, the source cannot be read or parsed,
+     * or the editor cannot apply a mapping or write the working file.
+     */
+    public async stage(petal: Petal, mappings: readonly ResolvedMapping[]): Promise<void> {
+        const editor = this.editor(petal);
+        const path = await realpath(
+            resolveFilePath(petal.path)
+        );
+        const source = this.latestByPath.get(path) ?? path;
+        const content = await editor.clone(source, petal.name);
+
+        this.staged.push({ petal, content });
+        for (const { to, value } of mappings) content.set(to, value);
+        await content.apply(content.tmp);
+        this.latestByPath.set(path, content.tmp);
+    }
+
+    /**
+     * Writes the staged files in configuration order.
+     *
+     * Each petal's backup holds the bytes it started from. For a shared file,
+     * a later petal's backup therefore includes the earlier petal's edits.
+     *
+     * @throws If a backup or destination cannot be written. Writes that
+     * already succeeded remain in place.
+     */
+    public async commit(): Promise<void> {
+        for (const { petal, content } of this.staged) {
+            await Bun.write(
+                petalBackupPath(petal.name), content.snapshot
+            );
+            await Bun.write(
+                fileFromPath(petal.path), Bun.file(content.tmp)
+            );
+        }
+    }
+
+    /**
+     * Deletes the batch's temporary copies, including any created by a failed
+     * {@link stage} call. Backups and application files remain in place.
+     *
+     * @throws If a working file cannot be removed.
+     */
+    public async cleanup(): Promise<void> {
+        await Promise.all(this.staged.map(({ content }) => content.cleanup()));
+    }
+
+    private editor({ name, format = "json" }: Petal) {
+        if (!Object.hasOwn(editors, format))
+            throw new TypeError(`Unknown format '${format}' for petal '${name}'.`);
+
+        return editors[format as keyof typeof editors];
+    }
+}

@@ -1,6 +1,6 @@
 import { JSONC } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readlink, rm, rmdir, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readlink, rm, rmdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +39,11 @@ async function runCli(args: string[], editor: { VISUAL?: string; EDITOR?: string
         child.stderr.text(),
     ]);
     return { exitCode, stdout, stderr };
+}
+
+async function expectNoWorkingCopies() {
+    const files = await readdir(join(root, "bloom"), { recursive: true });
+    expect(files.filter(file => file.endsWith(".tmp"))).toEqual([]);
 }
 
 describe("Bloom CLI", () => {
@@ -186,6 +191,58 @@ describe("Bloom CLI", () => {
         const { petals } = await Bun.file(configPath).json();
         expect(result.stdout.trim()).toBe(JSON.stringify(petals, null, 2) + '\n"CLI test font"');
         expect(result.stderr).toBe("");
+    });
+
+    test("preserves edits and backup order across shared destinations", async () => {
+        const path = join(cwd, "app.json");
+        const link = join(cwd, "app-link.json");
+        await Bun.write(path, "{}");
+        await symlink(path, link);
+        const colors = { "1": "magenta", "2": "blue" };
+        await Bun.write(configPath, JSON.stringify({
+            font: { face: "old" },
+            presets: { star: { colors, flags: [false, 0] } },
+            petals: [
+                { name: "logo", path, mappings: [{ from: "presets.star.colors", to: "logo.color" }] },
+                { name: "flags", path: link, mappings: [{ from: "presets.star.flags", to: "flags" }] },
+            ],
+        }));
+        const applied = await runCli(["apply", "-f", "star"]);
+        expect(applied.exitCode).toBe(0);
+        expect(await Bun.file(path).json()).toEqual({ logo: { color: colors }, flags: [false, 0] });
+        expect(await Bun.file(join(root, "bloom", "logo", "previous.json")).json()).toEqual({});
+        expect(await Bun.file(join(root, "bloom", "flags", "previous.json")).json()).toEqual({ logo: { color: colors } });
+        expect((await Bun.file(configPath).json()).font.face).toBe("star");
+        expect(await readlink(link)).toBe(path);
+        await expectNoWorkingCopies();
+    });
+
+    test.each([
+        ["presets.star", "Cannot convert the value for Ghostty"],
+    ])("rejects %s on a later petal before changing files or backups", async (from, message) => {
+        const first = join(cwd, "first.json");
+        const second = join(cwd, "second.conf");
+        const backup = join(root, "bloom", "first", "previous.json");
+        const source = JSON.stringify({
+            font: { face: "original" },
+            presets: { star: { color: "blue" } },
+            petals: [
+                { name: "first", path: first, mappings: [{ from: "font.face", to: "family" }] },
+                { name: "second", path: second, format: "ghostty", mappings: [{ from, to: "theme" }] },
+            ],
+        });
+        await Bun.write(configPath, source);
+        await Bun.write(first, "{}");
+        await Bun.write(second, "theme = original\n");
+        await Bun.write(backup, "previous");
+        const result = await runCli(["apply", "-f", "unknown"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain(message);
+        expect(await Bun.file(first).text()).toBe("{}");
+        expect(await Bun.file(second).text()).toBe("theme = original\n");
+        expect(await Bun.file(backup).text()).toBe("previous");
+        expect(await Bun.file(configPath).text()).toBe(source);
+        await expectNoWorkingCopies();
     });
 
     test("applies configured values through petal mappings", async () => {
