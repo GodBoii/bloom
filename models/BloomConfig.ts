@@ -6,6 +6,7 @@ export interface BloomConfig {
 export interface Petal {
     name: string;
     path: string;
+    /** Leave empty or omit to infer the editor from the path's extension. */
     format?: string;
     mappings: PetalMapping[];
 }

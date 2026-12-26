@@ -1,4 +1,5 @@
 import { realpath } from "node:fs/promises";
+import { extname } from "node:path";
 import type { Petal } from "../models/BloomConfig";
 import type { FileContent } from "../models/Contents/FileContent";
 import type { JsonValue } from "../models/Contents/JsonContent";
@@ -101,10 +102,26 @@ export class PetalBatch {
         await Promise.all(this.staged.map(({ content }) => content.cleanup()));
     }
 
-    private editor({ name, format = "json" }: Petal) {
-        if (!Object.hasOwn(editors, format))
-            throw new TypeError(`Unknown format '${format}' for petal '${name}'.`);
+    /**
+     * Selects the editor for a petal. An empty or omitted format uses the
+     * configured path's extension, even when the path is a symlink.
+     *
+     * @throws A {@link TypeError} if no editor supports the selected format.
+     */
+    private editor({ name, format, path }: Petal) {
+        const extension = this.ext(path);
+        const key = format || extension;
+        if (!Object.hasOwn(editors, key)) {
+            throw new TypeError(format
+                ? `Unknown format '${format}' for petal '${name}'.`
+                : `Unknown extension '.${extension}' for petal '${name}'. Set its format explicitly.`);
+        }
 
-        return editors[format as keyof typeof editors];
+        return editors[key as keyof typeof editors];
+    }
+
+    private ext(path: string) {
+        const extension = extname(path).slice(1).toLowerCase();
+        return (!extension || extension === "jsonc" ? "json" : extension);
     }
 }

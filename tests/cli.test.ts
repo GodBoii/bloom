@@ -245,6 +245,44 @@ describe("Bloom CLI", () => {
         await expectNoWorkingCopies();
     });
 
+    test.each([
+        ["starship.toml", undefined, 'theme = "old"\n'],
+        ["settings.local.TOML", undefined, 'theme = "old"\n'],
+        ["settings.jsonc", undefined, '// Keep\n{"theme":"old"}\n'],
+        ["terminal.ghostty", undefined, "theme = old\n"],
+        ["config", undefined, '{"theme":"old"}\n'],
+        ["config", "ghostty", "theme = old\n"],
+        ["settings.toml", "json", '{"theme":"old"}\n'],
+    ])("selects the editor for %s (case %#)", async (filename, format, original) => {
+        const path = join(cwd, filename);
+        await Bun.write(path, original);
+        await Bun.write(configPath, JSON.stringify({
+            theme: "new",
+            petals: [{ name: "app", path, format, mappings: [{ from: "theme", to: "theme" }] }],
+        }));
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(0);
+        expect(await Bun.file(path).text()).toBe(original.replace("old", "new"));
+    });
+
+    test.each([
+        ["app.conf", undefined, "Unknown extension '.conf'"],
+        ["app.json", "constructor", "Unknown format 'constructor'"],
+    ])("reports an unsupported editor for %s", async (filename, format, message) => {
+        const path = join(cwd, filename);
+        await Bun.write(path, "{}");
+        await Bun.write(configPath, JSON.stringify({
+            theme: "new",
+            petals: [{ name: "app", path, format, mappings: [{ from: "theme", to: "theme" }] }],
+        }));
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain(message);
+        expect(await Bun.file(path).text()).toBe("{}");
+    });
+
     test("applies configured values through petal mappings", async () => {
         const settings = join(cwd, "settings.json");
         await Bun.write(settings, `{

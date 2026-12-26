@@ -36,15 +36,15 @@ Run `bloom edit` to open `~/.config/bloom/config.json`. Here’s a template you 
 
 ## Supported formats
 
-Set `format` on each petal to tell Bloom how to edit its config file:
+When you omit `format` or leave it empty, Bloom uses the extension of the configured `path`. Extension matching ignores case. A nonempty `format` always takes precedence.
 
-|`format` | Supports |
-| --- | --- | 
-| `json` | JSON and JSON with comments (JSONC) |
-| `ghostty` | Ghostty’s `key = value` config |
-| `toml` | TOML files with comments |
+| `format` | Recognized extensions | Supports |
+| --- | --- | --- |
+| `json` | `.json`, `.jsonc` | JSON and JSON with comments |
+| `ghostty` | `.ghostty` | Ghostty’s `key = value` config |
+| `toml` | `.toml` | TOML files with comments |
 
-If you leave `format` out, Bloom uses `json`. Use `"json"` for JSONC files too.
+Extensionless files default to JSON, so keep `"format": "ghostty"` for `~/.config/ghostty/config`. For other extensions such as `.conf`, specify the format explicitly.
 
 ## Why Bloom?
 
