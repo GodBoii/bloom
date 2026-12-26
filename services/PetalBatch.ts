@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
 import type { Petal } from "../models/BloomConfig";
 import type { FileContent } from "../models/Contents/FileContent";
@@ -83,9 +83,13 @@ export class PetalBatch {
      */
     public async commit(): Promise<void> {
         for (const { petal, content } of this.staged) {
-            await Bun.write(
-                petalBackupPath(petal.name), content.snapshot
-            );
+            const backup = content.tmp + ".backup";
+            await writeFile(backup, new Uint8Array(content.snapshot), { flag: "wx", mode: 0o600 });
+            try {
+                await rename(backup, petalBackupPath(petal.name));
+            } finally {
+                await unlink(backup).catch(() => undefined);
+            }
             await Bun.write(
                 fileFromPath(petal.path), Bun.file(content.tmp)
             );

@@ -1,8 +1,10 @@
 import { type BunFile } from "bun";
-import { mkdir } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 
 import {
+    BLOOM_TEMP_PATH,
+    ensurePrivateDirectory,
     fileFromPath,
     UNKNOWN_FILE_NAME,
 } from "../../utils/file";
@@ -40,9 +42,15 @@ export abstract class FileEditor<T extends CloneableContent> {
         const source = fileFromPath(path);
         const content = await this.parse(source, app);
 
+        await ensurePrivateDirectory(BLOOM_TEMP_PATH);
+        await ensurePrivateDirectory(dirname(content.tmp));
+        const file = await open(content.tmp, "wx", 0o600);
         try {
-            await mkdir(dirname(content.tmp), { recursive: true });
-            await Bun.write(content.tmp, content.snapshot);
+            try {
+                await file.writeFile(new Uint8Array(content.snapshot));
+            } finally {
+                await file.close();
+            }
         } catch (error) {
             await content.cleanup().catch(() => undefined);
             throw error;

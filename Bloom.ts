@@ -136,7 +136,7 @@ export class Bloom {
             await fh.open(editor);
         }
         finally {
-            this.clean()
+            await this.clean();
         }
     }
 

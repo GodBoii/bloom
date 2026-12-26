@@ -65,6 +65,20 @@ For a new format or editor, the [Architecture guide](./architecture.md#adding-a-
 
 Not sure where to start? Open an [issue](https://github.com/proudhAteR/bloom/issues) and say hi — I'd love to hear what you want Bloom to do next.
 
+## Publishing a release
+
+To test all four builds without publishing, open Actions → Release → Run workflow on GitHub. Only a version tag push can run the publish job.
+
+Update `version` in `package.json` and commit the change. The CLI reads this value directly and Bun embeds it in the standalone binary. From the commit you want to release, run
+
+```sh
+tag="v$(bun run index.ts --version)"
+git tag "$tag"
+git push origin "$tag"
+```
+
+The release workflow runs tests, builds standalone binaries and checks the CLI version against the tag on each platform. Once all four builds pass, it publishes the archives, `SHA256SUMS` and `get.sh` on GitHub Releases.
+
 ## License
 
 Bloom is open source under the [MIT License](../LICENSE).

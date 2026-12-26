@@ -10,6 +10,7 @@ import {
     fileFromPath,
 
     resolveFilePath,
+    BLOOM_TEMP_PATH,
     sanitizeFileName,
     UNKNOWN_FILE_NAME
 } from "../../../utils/file";
@@ -42,6 +43,8 @@ describe("file utilities", () => {
 
     test("sanitizes file names and provides a fallback", () => {
         expect(sanitizeFileName(" bloom app/config ")).toBe("bloom-app-config");
+        expect(sanitizeFileName("..")).toBe(UNKNOWN_FILE_NAME);
+        expect(sanitizeFileName(".")).toBe(UNKNOWN_FILE_NAME);
         expect(sanitizeFileName("   ")).toBe(UNKNOWN_FILE_NAME);
     });
 
@@ -274,7 +277,7 @@ describe("JsonEditor", () => {
         const id = randomUUID();
         const app = `invalid-${id}`;
         const source = await createSource("invalid.jsonc", '{ "enabled": tru }');
-        const workingDirectory = join(tmpdir(), "bloom");
+        const workingDirectory = BLOOM_TEMP_PATH;
         const filesBefore = new Set(await readdir(workingDirectory));
 
         await expect(editor.clone(source, app)).rejects.toThrow();

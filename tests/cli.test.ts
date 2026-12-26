@@ -1,14 +1,16 @@
 import { JSONC } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readlink, rm, rmdir, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readlink, stat, rm, rmdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import baseConfig from "../config/base.json";
+import { version } from "../package.json";
 import { isBloomConfig } from "../utils/validation";
 
 const entryPoint = fileURLToPath(new URL("../index.ts", import.meta.url));
 
+const tempName = `bloom-${process.getuid?.() ?? "user"}`;
 let root: string;
 let cwd: string;
 let home: string;
@@ -54,11 +56,26 @@ async function runCli(args: string[], overrides: Record<string, string | undefin
 }
 
 async function expectNoWorkingCopies() {
-    const files = await readdir(join(root, "bloom"), { recursive: true });
+    const files = await readdir(join(root, tempName), { recursive: true });
     expect(files.filter(file => file.endsWith(".tmp"))).toEqual([]);
 }
 
 describe("Bloom CLI", () => {
+    test("--version prints the package version without creating a config", async () => {
+        const result = await runCli(["--version"]);
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout.trim()).toBe(version);
+        expect(await Bun.file(configPath).exists()).toBe(false);
+    });
+
+    test("refuses a symlink as the temporary directory", async () => {
+        await symlink(cwd, join(root, tempName));
+        const result = await runCli(["peek"]);
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr).toContain("Refusing unsafe Bloom directory");
+        expect(await readdir(cwd)).toEqual([]);
+    });
+
     test("applies through dotconf symlinks without replacing them", async () => {
         const dotconf = join(root, "dotconf");
         const bloomTarget = join(dotconf, "bloom", ".config", "bloom");
@@ -312,8 +329,10 @@ describe("Bloom CLI", () => {
         const applied = await runCli(["apply", "-f", "star"]);
         expect(applied.exitCode).toBe(0);
         expect(await Bun.file(path).json()).toEqual({ logo: { color: colors }, flags: [false, 0] });
-        expect(await Bun.file(join(root, "bloom", "logo", "previous.json")).json()).toEqual({});
-        expect(await Bun.file(join(root, "bloom", "flags", "previous.json")).json()).toEqual({ logo: { color: colors } });
+        expect((await stat(join(root, tempName))).mode & 0o077).toBe(0);
+        expect((await stat(join(root, tempName, "logo", "previous.json"))).mode & 0o077).toBe(0);
+        expect(await Bun.file(join(root, tempName, "logo", "previous.json")).json()).toEqual({});
+        expect(await Bun.file(join(root, tempName, "flags", "previous.json")).json()).toEqual({ logo: { color: colors } });
         expect((await Bun.file(configPath).json()).font.face).toBe("star");
         expect(await readlink(link)).toBe(path);
         await expectNoWorkingCopies();
@@ -328,7 +347,7 @@ describe("Bloom CLI", () => {
     ])("rejects %s on a later petal before changing files or backups", async (from, message) => {
         const first = join(cwd, "first.json");
         const second = join(cwd, "second.conf");
-        const backup = join(root, "bloom", "first", "previous.json");
+        const backup = join(root, tempName, "first", "previous.json");
         const source = JSON.stringify({
             font: { face: "original" },
             presets: { star: { color: "blue" } },
@@ -341,6 +360,7 @@ describe("Bloom CLI", () => {
         await Bun.write(configPath, source);
         await Bun.write(first, "{}");
         await Bun.write(second, "theme = original\n");
+        await mkdir(dirname(backup), { recursive: true, mode: 0o700 });
         await Bun.write(backup, "previous");
         const result = await runCli(["apply", "-f", "unknown"]);
         expect(result.exitCode).toBe(1);
@@ -464,7 +484,8 @@ describe("Bloom CLI", () => {
     ])("rejects null at $target without rewriting the TOML file", async ({ value, target }) => {
         const path = join(cwd, "settings.toml");
         const original = 'theme = "old" # keep this\n';
-        const backup = join(root, "bloom", "test-toml", "previous.json");
+        const backup = join(root, tempName, "test-toml", "previous.json");
+        await mkdir(dirname(backup), { recursive: true, mode: 0o700 });
         await Bun.write(backup, 'theme = "previous"\n');
         await Bun.write(path, original);
         await Bun.write(configPath, JSON.stringify({

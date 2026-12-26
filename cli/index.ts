@@ -1,11 +1,11 @@
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
+import { version } from "../package.json";
 import { Bloom } from "../Bloom";
 import * as opt from "../cli/options";
 import { menu, run } from "../utils/cli";
 
 export const argv = hideBin(process.argv);
-const version = "0.0.3";
 
 export const cli = yargs(argv)
     .scriptName("bloom")

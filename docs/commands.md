@@ -102,7 +102,7 @@ Overrides take effect in memory before `${...}` placeholders are resolved, so ma
 
 | Option | What it does |
 | --- | --- |
-| `--version` | Print the Bloom version (currently `0.0.3`) and exit. |
+| `--version` | Print the Bloom version from `package.json` and exit. |
 | `-h`, `--help` | Print help and exit. Works on its own or after a command name. |
 
 ## Exit behavior

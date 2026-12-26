@@ -1,5 +1,5 @@
 import type { BunFile } from "bun";
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import baseConfig from "../config/base.json";
@@ -10,7 +10,20 @@ export type FileExtension = "tmp" | "bak";
 /** Fallback name used when a file has no usable display name. */
 export const UNKNOWN_FILE_NAME = "unknown";
 
-export const BLOOM_TEMP_PATH = join(tmpdir(), "bloom");
+export const BLOOM_TEMP_PATH = join(tmpdir(), `bloom-${process.getuid?.() ?? "user"}`);
+
+export async function ensurePrivateDirectory(path: string): Promise<void> {
+    try {
+        await mkdir(path, { mode: 0o700 });
+    } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+    }
+    const info = await lstat(path);
+    if (!info.isDirectory() || (process.getuid &&
+        (info.uid !== process.getuid() || (info.mode & 0o077) !== 0))) {
+        throw new Error(`Refusing unsafe Bloom directory: ${path}`);
+    }
+}
 
 export const CONFIG_PATH = join(homedir(), ".config", "bloom", "config.json");
 
@@ -58,7 +71,8 @@ export function fileFromPath(path: string): BunFile {
  * @returns A non-empty filename component containing only safe characters.
  */
 export function sanitizeFileName(value: string): string {
-    return value.trim().replace(/[^a-zA-Z0-9._-]/g, "-") || UNKNOWN_FILE_NAME;
+    const name = value.trim().replace(/[^a-zA-Z0-9._-]/g, "-");
+    return name && name !== "." && name !== ".." ? name : UNKNOWN_FILE_NAME;
 }
 
 /** Opens the original config in the user's editor and waits for it to exit. */
@@ -89,11 +103,11 @@ export async function open(ps: string | undefined, path: string = CONFIG_PATH): 
  * @throws If a directory or the initial config cannot be created.
  */
 export async function init(): Promise<void> {
-    await mkdir(BLOOM_TEMP_PATH, { recursive: true });
-    await mkdir(dirname(CONFIG_PATH), { recursive: true });
+    await ensurePrivateDirectory(BLOOM_TEMP_PATH);
+    await mkdir(dirname(CONFIG_PATH), { recursive: true, mode: 0o700 });
 
     try {
-        await writeFile(CONFIG_PATH, `${JSON.stringify(baseConfig, null, 4)}\n`, { flag: "wx" });
+        await writeFile(CONFIG_PATH, `${JSON.stringify(baseConfig, null, 4)}\n`, { flag: "wx", mode: 0o600 });
     } catch (error) {
         if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
             throw error;

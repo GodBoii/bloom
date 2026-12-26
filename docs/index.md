@@ -15,7 +15,7 @@ Change a value once, run `bloom apply`, and every linked app follows. No more ho
 
 ## How it works
 
-1. [Install Bloom](./installation.md) with Bun.
+1. [Install Bloom](./installation.md) from a release.
 2. Point Bloom at your app configs in one JSON [config file](./configuration.md), linking each file as a petal.
 3. Preview values with `bloom peek`, then write every app at once with `bloom apply`.
 
@@ -43,7 +43,7 @@ That mapping reads `font.face` from Bloom's config and writes it to `font-family
 
 ## Where to next
 
-- [Installation](./installation.md) — build Bloom and put it on your `PATH`.
+- [Installation](./installation.md) — download Bloom and put it on your `PATH`.
 - [Configuration](./configuration.md) — the config file, petals, and mappings.
 - [Dynamic paths](./dynamic-paths.md) — reuse one value across petals.
 - [How apply works](./how-apply-works.md) — staging, backups, symlinks, and failure behavior.

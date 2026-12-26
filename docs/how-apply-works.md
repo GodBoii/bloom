@@ -25,10 +25,10 @@ group: Guides
 Before a petal's destination is overwritten, its previous bytes are saved to a durable backup under the system temp directory:
 
 ```text
-<system temp>/bloom/<petal-name>/previous.json
+<system temp>/bloom-<uid>/<petal-name>/previous.json
 ```
 
-On Linux that is usually `/tmp/bloom/<petal-name>/previous.json`; on macOS it is under `$TMPDIR/bloom/...`. The backup is always named `previous.json`, even when the petal's file is TOML or Ghostty config, because it stores the raw original bytes.
+On Linux that is usually `/tmp/bloom-<uid>/<petal-name>/previous.json`; on macOS it is under `$TMPDIR/bloom-<uid>/...`. The backup is always named `previous.json`, even when the petal's file is TOML or Ghostty config, because it stores the raw original bytes.
 
 - The backup folder is derived from the petal's `name`. Spaces and unusual characters are replaced with `-`; a blank name becomes `unknown`.
 - Each `bloom apply` overwrites that petal's `previous.json` with the file's contents from just before that run.
