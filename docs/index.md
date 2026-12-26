@@ -9,10 +9,6 @@ Bloom is a small command-line tool that keeps fonts, themes, and other settings 
 
 Change a value once, run `bloom apply`, and every linked app follows. No more hopping between three config files just to change your font.
 
-> I LOVE making changes in my configs. Fonts, themes, keybindings, you name it.
->
-> — [the author](https://github.com/proudhAteR), from the Bloom README
-
 ## How it works
 
 1. [Install Bloom](./installation.md) from a release.
