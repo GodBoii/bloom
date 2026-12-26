@@ -11,12 +11,14 @@ With [Bun](https://bun.com) installed, run these from the repo root:
 ```sh
 bun install
 ./install.sh
-bloom --help
+bloom
 ```
 
 The script builds a standalone `bloom` executable and installs it in Bun’s `bin` directory (`~/.bun/bin` by default). Make sure that directory is on your `PATH`.
 
-On first use, Bloom creates a starter config with no petals. Here’s a small example that links Ghostty to Bloom’s shared font preference:
+Run `bloom` or `bloom --help` to see the command menu.
+
+Run `bloom edit` to open `~/.config/bloom/config.json`. Here’s a template you can use to link Ghostty to Bloom’s shared font setting.
 
 ```json
 {
@@ -40,7 +42,7 @@ Set `format` on each petal to tell Bloom how to edit its config file:
 | --- | --- | 
 | `json` | JSON and JSON with comments (JSONC) |
 | `ghostty` | Ghostty’s `key = value` config |
-| `toml` | Toml config files with comments support |
+| `toml` | TOML files with comments |
 
 If you leave `format` out, Bloom uses `json`. Use `"json"` for JSONC files too.
 
@@ -73,6 +75,8 @@ Yes. I made the base architecture choices and had Codex beside me every time I h
 AI wrote most of the code documentations in this project. I personally like having a lot of documentation on the code I write expecially if I am going to share it with people.
 It also wrote the installation script because I genuinely hate scripting.
 
+AI also made that cool ascii art you see when using the `bloom` command :3
+
 After implementing the first `FileEditor` (`JsonEditor`), I let Codex implement the Ghostty one, and OMG, it went so badly! I genuinely thought Sam Altman was trying to make me quit. The model was making some of the dumbest implementations I have ever seen, and it was saying some of the stupidest things I have ever read in my life.
 
 ![One more tiny revision: Codex suggests a special case instead of following JsonEditor](./ai-meme.svg)
@@ -82,7 +86,7 @@ After implementing the first `FileEditor` (`JsonEditor`), I let Codex implement 
 I only have a few things I’m thinking of implementing right now:
 
 - [ ] Add a JSON Schema for autocomplete in Bloom config. Link it via `$schema`, suggest registered petal formats, and retain runtime validation.
-- [ ] Add `bloom set <path> <value>` to save a single value in Bloom’s config without applying it to any petals. Run `bloom apply` separately to sync the change.
+- [ ] Add `bloom set <path> <value>` to save a single value in Bloom’s config without applying it to any petals.
 - [ ] Retrieve themes and fonts available on a system and give autocomplete when filling the config file.
 - [ ] Better feedback and visuals when commands run.
 - [ ] Create a small landing page and documentation for you guys to use the app.
