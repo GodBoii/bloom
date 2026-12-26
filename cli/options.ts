@@ -1,8 +1,7 @@
 import type { InferredOptionTypes, Options } from "yargs";
 export type PeekOptions = Partial<InferredOptionTypes<typeof peek>>;
 
-/** Yargs provides the built-in help and version flags. */
-export const aliases = { version: "v", help: "h" };
+export const aliases = { help: "h" };
 
 export const edit = {
     editor: {
@@ -26,7 +25,6 @@ export const peek = {
     },
 } as const satisfies Record<string, Options>;
 
-/** Each override declares the Bloom config path it updates. */
 export const apply = {
     font: {
         alias: "f",
@@ -34,13 +32,24 @@ export const apply = {
         configPath: "font.face",
         describe: "Override font.face and save it after all petals update",
     },
-
     size: {
         alias: "s",
         type: "number",
         configPath: "font.size",
         describe: "Apply and save a new font size",
     },
+    theme: {
+        alias: "t",
+        type: "string",
+        configPath: "theme.palette",
+        describe: "Apply a given theme using one of the defined theme presets"
+    },
+    variant: {
+        alias: "v",
+        type: "string",
+        configPath: "theme.variant",
+        describe: "Apply a given variant for the applied theme"
+    }
 } as const satisfies Record<string, Options & { configPath: string }>;
 
 /**
