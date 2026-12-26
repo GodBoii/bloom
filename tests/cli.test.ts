@@ -29,7 +29,7 @@ afterEach(async () => {
 async function runCli(args: string[], editor: { VISUAL?: string; EDITOR?: string; } = {}) {
     const child = Bun.spawn([process.execPath, entryPoint, ...args], {
         cwd,
-        env: { ...process.env, HOME: home, VISUAL: "", EDITOR: "", ...editor },
+        env: { ...process.env, HOME: home, TMPDIR: root, VISUAL: "", EDITOR: "", ...editor },
         stdout: "pipe",
         stderr: "pipe",
     });
@@ -225,6 +225,78 @@ describe("Bloom CLI", () => {
             ...JSON.parse(configText),
             font: { face: "JetBrains Mono", size: 13 },
         });
+    });
+
+    test.each([
+        { value: null, target: "theme" },
+        { value: { colors: ["blue", null] }, target: "theme.colors[1]" },
+    ])("rejects null at $target without rewriting the TOML file", async ({ value, target }) => {
+        const path = join(cwd, "settings.toml");
+        const original = 'theme = "old" # keep this\n';
+        const backup = join(root, "bloom", "test-toml", "previous.json");
+        await Bun.write(backup, 'theme = "previous"\n');
+        await Bun.write(path, original);
+        await Bun.write(configPath, JSON.stringify({
+            value,
+            petals: [{
+                name: "test-toml",
+                path,
+                format: "toml",
+                mappings: [{ from: "value", to: "theme" }],
+            }],
+        }));
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain(`TOML cannot represent null at '${target}'`);
+        expect(await Bun.file(path).text()).toBe(original);
+        expect(await Bun.file(backup).text()).toBe('theme = "previous"\n');
+    });
+
+    test("allows null in JSON mappings", async () => {
+        const path = join(cwd, "settings.json");
+        await Bun.write(path, '{"theme":"old"}');
+        await Bun.write(configPath, JSON.stringify({
+            theme: null,
+            petals: [{
+                name: "test-json",
+                path,
+                mappings: [{ from: "theme", to: "theme" }],
+            }],
+        }));
+
+        expect((await runCli(["apply"])).exitCode).toBe(0);
+        expect(await Bun.file(path).json()).toEqual({ theme: null });
+    });
+
+    test("repeated palette updates preserve Starship's multiline TOML strings", async () => {
+        const path = join(cwd, "starship.toml");
+        const original = String.raw`format = """
+$os\
+$directory\
+$character"""
+
+right_format = """
+\n\
+$time"""
+
+palette = 'old' # active palette
+`;
+        await Bun.write(path, original);
+        await Bun.write(configPath, JSON.stringify({
+            themes: ["old", "new"],
+            petals: [{
+                name: `starship-${crypto.randomUUID()}`,
+                path,
+                format: "toml",
+                mappings: [{ from: "themes[1]", to: "palette" }],
+            }],
+        }));
+
+        for (let run = 0; run < 2; run++) {
+            expect((await runCli(["apply"])).exitCode).toBe(0);
+            expect(await Bun.file(path).text()).toBe(original.replace("'old'", "'new'"));
+        }
     });
 
     test("applies a Ghostty petal without reformatting it", async () => {
