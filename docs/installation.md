@@ -7,13 +7,13 @@ group: Getting started
 
 ## Install
 
-If no release is available yet, [build from source](#build-from-source).
+Check [GitHub Releases](https://github.com/proudhAteR/bloom/releases) for the first alpha. Until it is published, [build from source](#build-from-source).
 
-On macOS or Linux (ARM64 or x86-64), download and inspect the installer.
+Once published, download and inspect the alpha installer on macOS or Linux (ARM64 or x86-64). Back up your app configs before running `bloom apply`.
 
 ```sh
 installer=$(mktemp) &&
-  curl -q -fsSL --proto '=https' https://github.com/proudhAteR/bloom/releases/latest/download/get.sh -o "$installer" &&
+  curl -q -fsSL --proto '=https' https://github.com/proudhAteR/bloom/releases/download/v0.1.0-alpha.1/get.sh -o "$installer" &&
   cat "$installer"
 ```
 
@@ -23,7 +23,7 @@ If you trust the script, run it in the same terminal without sudo.
 sh "$installer"
 ```
 
-The installer selects the archive for your platform, verifies its SHA-256 checksum, and installs `bloom` in `~/.local/bin`. It uses curl, tar, awk, and either sha256sum or shasum. You can also [download the archive and checksums](https://github.com/proudhAteR/bloom/releases/latest) and extract the executable yourself.
+The installer selects the archive for your platform, verifies its SHA-256 checksum, and installs `bloom` in `~/.local/bin`. It uses curl, tar, awk, and either sha256sum or shasum. You can also [download the archive and checksums](https://github.com/proudhAteR/bloom/releases) and extract the executable yourself.
 
 If your shell cannot find `bloom`, add this line to your shell profile and run it in your current terminal.
 
@@ -61,7 +61,7 @@ bloom edit
 
 ## Updating
 
-Run the install command again to replace the executable with the latest release. Your config stays in place. Use `command -v bloom` to check which executable your shell finds.
+Each release installer downloads its own version. To upgrade, download and inspect the new release’s `get.sh` and run it again. The `latest` URL only selects stable releases. Your config stays in place. Use `command -v bloom` to check which executable your shell finds.
 
 ## Build from source
 

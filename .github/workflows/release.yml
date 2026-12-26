@@ -2,7 +2,7 @@ name: Release
 on:
   workflow_dispatch:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*']
 
 permissions:
   contents: read
@@ -22,14 +22,10 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun test
-      - name: Read package version
-        run: |
-          version=$(bun -p 'require("./package.json").version')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test "v$version" = "$GITHUB_REF_NAME"
-          fi
-          echo "BLOOM_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Test release commands offline
+        run: bash .github/test-release.sh
+      - name: Validate version and pin installer downloads
+        run: bash .github/prepare-installer.sh
       - name: Compile and smoke test
         run: |
           bun build --compile --minify index.ts --outfile dist/bloom
@@ -44,7 +40,7 @@ jobs:
       - name: Test installation and checksum rejection
         run: |
           shasum -a 256 bloom-*.tar.gz > SHA256SUMS
-          sed "s|^    url=https:.*|    url=file://$PWD|;s|=https|=file|g" get.sh > dist/test-install.sh
+          sed "s|https://github.com/proudhAteR/bloom/releases/download/v$BLOOM_VERSION|file://$PWD|;s|=https|=file|g" dist/get.sh > dist/test-install.sh
           export BLOOM_INSTALL_DIR="$RUNNER_TEMP/bin"
           sh dist/test-install.sh
           sed 's/^[a-f0-9]*/invalid/' SHA256SUMS > bad-sums
@@ -57,8 +53,15 @@ jobs:
           path: bloom-*.tar.gz
           if-no-files-found: error
           compression-level: 0
+      - name: Save the tested installer
+        if: matrix.runner == 'ubuntu-24.04'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bloom-installer
+          path: dist/get.sh
+          if-no-files-found: error
 
-  publish:
+  draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
@@ -73,12 +76,7 @@ jobs:
           pattern: bloom-*
           path: artifacts
           merge-multiple: true
-      - name: Publish GitHub Release
+      - name: Create draft for review
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          cd artifacts
-          archives=(bloom-{darwin,linux}-{arm64,x64}.tar.gz)
-          sha256sum "${archives[@]}" > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            --title "Bloom $GITHUB_REF_NAME" ../get.sh SHA256SUMS "${archives[@]}"
+        run: bash .github/draft-release.sh
