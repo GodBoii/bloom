@@ -3,6 +3,7 @@ import type { BloomConfig, Petal } from "./models/BloomConfig";
 import type { JsonContent, JsonValue } from "./models/Contents/JsonContent";
 import { JsonEditor } from "./services/Editors/JsonEditor";
 import { PetalBatch, type ResolvedMapping } from "./services/PetalBatch";
+import { readConfigPath } from "./utils/configPath";
 import * as fh from "./utils/file";
 import { isBloomConfig } from "./utils/validation";
 
@@ -42,11 +43,14 @@ export class Bloom {
      *
      * With no options, prints the complete config. Selections follow option
      * declaration order, with repeated queries in the order given. Each value is
-     * formatted separately as JSON. A missing path prints `undefined`.
+     * formatted separately as JSON. A missing static path prints `undefined`.
+     * Bloom resolves all queries before printing the first result.
      *
      * @param options Controls which configuration values are printed.
      * @param options.petals Print the configured petals (`--petals` or `-p`).
-     * @param options.query A path in Bloom's config (`--query` or `-q`).
+     * @param options.query A static or interpolated source path (`--query` or `-q`).
+     * @throws If a path is invalid, interpolation fails, or the temporary
+     * config clone cannot be removed.
      *
      * @example Print the first petal's name, as in `bloom peek -q 'petals[0].name'`.
      * ```ts
@@ -58,19 +62,19 @@ export class Bloom {
         try {
             const paths = peekPaths(options);
             const outputs = paths.length
-                ? paths.map(path => this._config.read(path))
+                ? paths.map(path => readConfigPath(this._config, path))
                 : [this._config.read()];
 
             for (const value of outputs) console.log(JSON.stringify(value, null, 2));
         } finally {
-            this.clean();
+            await this.clean();
         }
     }
 
     /**
      * Applies configured values to every petal destination.
      *
-     * Overrides take effect before Bloom resolves source paths.
+     * Overrides take effect before Bloom resolves placeholders in source paths.
      * Bloom saves overrides to its own config only after every petal succeeds.
      * A mapping error leaves all destinations and backups unchanged. A write
      * failure during the commit can leave earlier destinations updated.
@@ -164,12 +168,12 @@ export class Bloom {
      * @param petal The petal whose mappings should be resolved.
      * @returns Destination paths paired with their values in declaration order.
      * @throws A {@link TypeError} identifying the petal and destination if a
-     * source path is missing or invalid.
+     * source path is missing or interpolation fails.
      */
     private resolveMappings(petal: Petal): ResolvedMapping[] {
         return petal.mappings.map(({ from, to }) => {
             try {
-                const value = this._config.read(from);
+                const value = readConfigPath(this._config, from);
                 if (value === undefined)
                     throw new TypeError(`Bloom config path '${from}' does not exist.`);
 

@@ -193,7 +193,44 @@ describe("Bloom CLI", () => {
         expect(result.stderr).toBe("");
     });
 
-    test("preserves edits and backup order across shared destinations", async () => {
+    test("peek reports unresolved interpolated queries before printing any selections", async () => {
+        await Bun.write(configPath, '{"active":"unknown","presets":{},"petals":[]}');
+        const result = await runCli(["peek", "-p", "-q", "presets.${active}"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain("presets.unknown");
+        expect(result.stderr).toContain("presets.${active}");
+    });
+
+    test("one selector switches TOML and Ghostty presets and peek previews the same path", async () => {
+        const starship = join(cwd, "starship.toml");
+        const ghostty = join(cwd, "ghostty.conf");
+        const from = "presets.palettes.${theme.palette}";
+        const palettes = {
+            catppuccin: { starship: "catppuccin_mocha", ghostty: "Catppuccin Mocha" },
+            kanagawa: { starship: "kanagawa_dragon", ghostty: "Kanagawa Dragon" },
+        };
+        const petals = [
+            { name: "starship", path: starship, format: "toml", mappings: [{ from: from + ".starship", to: "palette" }] },
+            { name: "ghostty", path: ghostty, format: "ghostty", mappings: [{ from: from + ".ghostty", to: "theme" }] },
+        ];
+        await Bun.write(starship, 'palette = "old" # keep\n');
+        await Bun.write(ghostty, "theme = old\n");
+
+        for (const [palette, values] of Object.entries(palettes)) {
+            const source = JSON.stringify({ theme: { palette }, presets: { palettes }, petals });
+            await Bun.write(configPath, source);
+            const preview = await runCli(["peek", "-q", from]);
+            expect(preview.exitCode).toBe(0);
+            expect(JSON.parse(preview.stdout)).toEqual(values);
+            expect((await runCli(["apply"])).exitCode).toBe(0);
+            expect(await Bun.file(starship).text()).toBe(`palette = "${values.starship}" # keep\n`);
+            expect(await Bun.file(ghostty).text()).toBe(`theme = ${values.ghostty}\n`);
+            expect(await Bun.file(configPath).text()).toBe(source);
+        }
+    });
+
+    test("applies overrides before interpolation and preserves objects across shared destinations", async () => {
         const path = join(cwd, "app.json");
         const link = join(cwd, "app-link.json");
         await Bun.write(path, "{}");
@@ -203,8 +240,8 @@ describe("Bloom CLI", () => {
             font: { face: "old" },
             presets: { star: { colors, flags: [false, 0] } },
             petals: [
-                { name: "logo", path, mappings: [{ from: "presets.star.colors", to: "logo.color" }] },
-                { name: "flags", path: link, mappings: [{ from: "presets.star.flags", to: "flags" }] },
+                { name: "logo", path, mappings: [{ from: "presets.${font.face}.colors", to: "logo.color" }] },
+                { name: "flags", path: link, mappings: [{ from: "presets.${font.face}.flags", to: "flags" }] },
             ],
         }));
         const applied = await runCli(["apply", "-f", "star"]);
@@ -218,7 +255,11 @@ describe("Bloom CLI", () => {
     });
 
     test.each([
-        ["presets.star", "Cannot convert the value for Ghostty"],
+        ["presets.${missing}", "Missing reference 'missing'"],
+        ["presets.${font.face}", "presets.unknown"],
+        ["presets.${font.face", "Malformed placeholder"],
+        ["presets.${font}", "nonblank string"],
+        ["presets.${selected}", "Cannot convert the value for Ghostty"],
     ])("rejects %s on a later petal before changing files or backups", async (from, message) => {
         const first = join(cwd, "first.json");
         const second = join(cwd, "second.conf");
@@ -226,6 +267,7 @@ describe("Bloom CLI", () => {
         const source = JSON.stringify({
             font: { face: "original" },
             presets: { star: { color: "blue" } },
+            selected: "star",
             petals: [
                 { name: "first", path: first, mappings: [{ from: "font.face", to: "family" }] },
                 { name: "second", path: second, format: "ghostty", mappings: [{ from, to: "theme" }] },

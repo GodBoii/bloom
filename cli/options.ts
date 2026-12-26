@@ -22,7 +22,7 @@ export const peek = {
     query: {
         alias: "q",
         type: "string",
-        describe: "Print the value at a Bloom config path, such as font.face",
+        describe: "Print a config value by path, including ${...} references",
     },
 } as const satisfies Record<string, Options>;
 
@@ -43,7 +43,16 @@ export const apply = {
     },
 } as const satisfies Record<string, Options & { configPath: string }>;
 
-/** Read only declared options in order. Yargs groups repeated queries into arrays. */
+/**
+ * Collects the config paths requested by `bloom peek` in option declaration order.
+ *
+ * An enabled boolean flag selects its own name. A string option supplies a path,
+ * including any placeholders that Bloom will resolve when it reads the config.
+ * Reading only declared option names prevents aliases from duplicating output.
+ *
+ * @param options Parsed selections, with repeated queries grouped by yargs.
+ * @returns The selected paths, or an empty array to request the full config.
+ */
 export function peekPaths(options: PeekOptions): string[] {
     const names = Object.keys(peek) as (keyof PeekOptions)[];
     return names

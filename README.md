@@ -46,6 +46,58 @@ When you omit `format` or leave it empty, Bloom uses the extension of the config
 
 Extensionless files default to JSON, so keep `"format": "ghostty"` for `~/.config/ghostty/config`. For other extensions such as `.conf`, specify the format explicitly.
 
+## Dynamic paths
+
+Use `${...}` in a mapping’s `from` path to select a value from another part of your Bloom config. For example, Starship and Ghostty can share a palette choice even when they use different names for the same theme.
+
+```json
+{
+    "theme": {
+        "palette": "catppuccin",
+        "presets": {
+            "palettes": {
+                "catppuccin": { "starship": "catppuccin_mocha", "ghostty": "Catppuccin Mocha" },
+                "kanagawa": { "starship": "kanagawa_dragon", "ghostty": "Kanagawa Dragon" }
+            }
+        }
+    },
+    "petals": [
+        {
+            "name": "starship",
+            "path": "~/.config/starship.toml",
+            "mappings": [
+                { "from": "theme.presets.palettes.${theme.palette}.starship", "to": "palette" }
+            ]
+        },
+        {
+            "name": "ghostty",
+            "path": "~/.config/ghostty/config",
+            "format": "ghostty",
+            "mappings": [
+                { "from": "theme.presets.palettes.${theme.palette}.ghostty", "to": "theme" }
+            ]
+        }
+    ]
+}
+```
+
+Preview a mapping with `peek`. Single quotes keep your shell from interpreting the placeholder.
+
+```sh
+bloom peek -q 'theme.presets.palettes.${theme.palette}.starship'
+# "catppuccin_mocha"
+```
+
+Change only `theme.palette` to `"kanagawa"` and run `bloom apply`. Bloom writes `kanagawa_dragon` to Starship and `Kanagawa Dragon` to Ghostty. The mappings stay unchanged.
+
+### How paths resolve
+
+- Static paths such as `font.face` and `themes.available[1]` still work. You can combine references and array indexes, as in `presets.${active.group}[${active.index}].${apps[0]}`.
+- Each placeholder reads a nonblank string or a nonnegative safe integer from the root of Bloom’s config. Selected names such as `night.v2` count as one key. To address a literal `${name}` key, write `"\\${name}"` in JSON.
+- Only the path changes. For example, if `presets.logos.${theme.logo}.color` selects an object, a JSON petal receives the whole object. Each destination format still enforces its own value types.
+- Bloom resolves placeholders once. Nested placeholders and selectors containing another placeholder are errors. Bloom never evaluates expressions, reads environment variables for placeholders, or interpolates `to`, file paths, or the final value.
+- `apply` resolves all mappings after command-line overrides and prepares every edit before updating any app file or backup. A missing reference, malformed placeholder, missing source path, or incompatible destination stops the run. An I/O failure during the final writes can still leave earlier files updated.
+
 ## Why Bloom?
 
 You can ask anyone who’s ever worked with me on a project or even spent a little bit of time around me while I was coding. I LOVE making changes in my configs. Fonts, themes, keybindings, you name it.
