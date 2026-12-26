@@ -1,0 +1,119 @@
+---
+title: Architecture
+description: "A map of the Bloom codebase: how commands flow through the app, how editors and content models fit together, and where to add a new format."
+order: 11
+group: Community
+---
+
+Bloom is a small Bun + TypeScript CLI. It has no build step during development, no database, and a deliberately linear flow: parse arguments, load one config, stage file edits, commit them.
+
+## Repository layout
+
+```text
+index.ts                    Entry point: help when no args, otherwise run yargs
+Bloom.ts                    Application service: create, peek, apply, open
+cli/
+  index.ts                  yargs setup, commands, version
+  options.ts                Option definitions, peekPaths, apply overrides
+config/
+  base.json                 Starter config bundled into the binary
+models/
+  BloomConfig.ts            Config, petal, mapping, and format types
+  Contents/
+    FileContent.ts          Abstract base for editable documents
+    JsonContent.ts          JSON/JSONC document model
+    GhosttyContent.ts       Line-preserving Ghostty document model
+    TomlContent.ts          TOML document model
+services/
+  PetalBatch.ts             Stage, commit, and clean up a multi-petal apply
+  Editors/
+    FileEditor.ts           Abstract base that parses and clones files
+    JsonEditor.ts           JSONC parser -> JsonContent
+    GhosttyEditor.ts        Line parser -> GhosttyContent
+    TomlEditor.ts           TOML parser -> TomlContent
+utils/
+  cli.ts                    ASCII banner/menu, color, error reporting
+  configPath.ts             ${...} interpolation for config paths
+  file.ts                   ~ expansion, paths, config seeding, editor spawn
+  ghostty.ts                Ghostty line parser
+  validation.ts             Config and petal validation
+tests/                      Bun tests for CLI, paths, Ghostty, JSON editor
+```
+
+## Request flow
+
+### Startup and config loading
+
+`index.ts` checks for an empty argument list and shows help; otherwise `cli/index.ts` hands parsing to yargs and wraps each command in `run()`, which converts thrown errors into `Error: ...` messages via `report()`.
+
+Every real command creates a `Bloom` instance with `Bloom.create()`:
+
+1. `fh.init()` creates the temp directory and seeds `~/.config/bloom/config.json` from `config/base.json` if missing.
+2. `new JsonEditor().clone(fh.CONFIG_PATH)` reads the config, parses it as JSONC, captures a snapshot, and creates a temporary working copy.
+3. `Bloom` holds the resulting `JsonContent`.
+
+### `bloom edit`
+
+`Bloom.open(editor)` resolves the editor and spawns it on the original config path, inheriting stdio, then waits for the exit code. No in-memory editing is involved.
+
+### `bloom peek`
+
+- `cli/options.ts` defines each peek option with an optional `configPath`.
+- `peekPaths()` walks the options in declaration order (`petals`, `themes`, `query`), expanding boolean flags to their config paths and keeping repeated query values in order.
+- `Bloom.peek()` reads each path with `readConfigPath()` (or the full document when no options were given), serializes each result with `JSON.stringify(value, null, 2)`, and optionally colorizes it with `json-colorizer`.
+- All paths are resolved before anything is printed. `finally` cleans up the temporary config clone.
+
+### `bloom apply`
+
+`Bloom.apply(overrides)` is the core flow:
+
+1. Each override is written into the in-memory config clone (`font.face`, `font.size`, `theme.palette`, `theme.variant`).
+2. The `Bloom.config` getter validates the petal list with `isBloomConfig()` and skips blank petals via `isBlankPetal()`.
+3. `resolveMappings()` reads every mapping's `from` path with `${...}` support and wraps failures with the petal name and destination. Values are `structuredClone`d so one mapping cannot mutate shared config data.
+4. `PetalBatch.stage()` picks an editor from the petal's `format` or its path extension, resolves `realpath`, clones the target through the editor, applies all mappings in memory, and writes a temporary working file. Tracked `latestByPath` maps a real path to the newest staged working file so petals sharing a target chain their edits.
+5. `PetalBatch.commit()` writes each petal's `previous.json` backup from its captured snapshot and then copies the working file to the destination, in config order.
+6. Overrides are persisted to the config file only after every petal commits; `finally` cleans up temp working copies and the config clone.
+
+Validation uses a small set of guards in `utils/validation.ts`: a petal is either completely blank or a configured petal with non-blank `name` and `path`, a valid optional `format`, and at least one mapping with non-blank `from` and `to`.
+
+## The content/editor model
+
+Bloom separates **what a file contains** from **how it is read and cloned**:
+
+- **`FileContent<TData, TPath, TValue>`** (`models/Contents/FileContent.ts`) owns the captured `snapshot` bytes, temporary file path, display name, `read()`, `set()`, `apply()`, `cleanup()`, and `backup()`. Subclasses implement format-specific parsing results, field updates, and serialization while preserving comments and formatting as far as the format allows.
+- **`FileEditor<T>`** (`services/Editors/FileEditor.ts`) implements the shared `clone()` flow: ask the subclass to parse the source into content; only after parsing succeeds, write the exact snapshot bytes to the temporary working file. Concrete editors (`JsonEditor`, `GhosttyEditor`, `TomlEditor`) only implement `parse()`.
+- **`PetalBatch`** owns editor selection and the stage/commit lifecycle.
+
+Current format-specific behavior:
+
+| Content class | Reads/updates | Write strategy |
+| --- | --- | --- |
+| `JsonContent` | `dot-prop` paths over parsed JSON; remembers mutations | `jsonc-parser` targeted edits against the original snapshot; detects indent and EOL style |
+| `GhosttyContent` | Parsed line objects; looks up/updates the last active assignment | Rebuilds text from original line strings plus replacements/appends; preserves comments and endings |
+| `TomlContent` | `dot-prop` paths over parsed tables; rejects `null` recursively | `@decimalturn/toml-patch` patch of the original text, preserving comments |
+
+## Adding a format or editor
+
+To teach Bloom a new config format:
+
+1. **Add the format name.** Add the string literal to `PetalFormat` in `models/BloomConfig.ts`. (The union currently also lists `"css"` as an unregistered placeholder; it produces `Unknown format` until an editor is wired up.)
+2. **Create the content model.** Add `models/Contents/<Name>Content.ts` extending `FileContent`, implementing `read`, `set`, and `apply`, plus any parser helper under `utils/`. Decide how it handles comments, value types, and formatting.
+3. **Create the editor.** Add `services/Editors/<Name>Editor.ts` extending `FileEditor` and implement `parse(source, app)` to capture the snapshot, parse it, and return your content class.
+4. **Register the editor and extension.** Import it into the `editors` map in `services/PetalBatch.ts`, and update `PetalBatch.ext()` if the format should be inferred from a new extension. If multiple extensions map to it, handle that there (`.jsonc` currently maps to `json`).
+5. **Add tests.** Follow the existing tests: unit tests for the content/editor in `tests/`, and a CLI-level case in `tests/cli.test.ts` that runs `apply` in an isolated `HOME`/`TMPDIR`.
+6. **Update docs.** Add a section to [Supported formats](./supported-formats.md).
+
+## Testing
+
+Bloom uses Bun's built-in test runner:
+
+```sh
+bun test
+```
+
+- `tests/cli.test.ts` spawns `bun index.ts ...` as a subprocess with a temporary `HOME` and `TMPDIR`, so tests never touch your real config or app files. It covers config seeding, editor selection, peek output and ordering, apply staging/commit, placeholders, symlinks, shared destinations, backup paths, format inference, error cases, and help output.
+- `tests/configPath.test.ts` exercises `${...}` interpolation: static paths, combined selectors, literal keys, escaping, malformed and recursive placeholders, and invalid selector types.
+- `tests/ghostty.test.ts` covers the Ghostty line parser and content updates (comments, repeated keys, empty values, line endings).
+- `tests/services/Editors/JsonEditor.test.ts` covers file utilities and `JsonContent`/`JsonEditor` behavior: JSONC comments, nested and array paths, invalid indexes, non-container traversal, snapshot isolation, backups, and cleanup.
+
+There is no lint or format script configured; match the existing four-space indentation, double quotes, and JSDoc style in the surrounding files.
