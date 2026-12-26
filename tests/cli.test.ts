@@ -206,6 +206,19 @@ describe("Bloom CLI", () => {
         expect(result.stderr).toBe("");
     });
 
+    test.each(["--themes", "-t"])("prints the configured theme presets with %s", async (flag) => {
+        const palettes = { catppuccin: { starship: "catppuccin_mocha" } };
+        await Bun.write(
+            configPath,
+            JSON.stringify({ theme: { palette: "catppuccin", presets: { palettes } }, petals: [] }),
+        );
+        const result = await runCli(["peek", flag], { VISUAL: "false" });
+
+        expect(result.exitCode).toBe(0);
+        expect(JSON.parse(result.stdout)).toEqual(palettes);
+        expect(result.stderr).toBe("");
+    });
+
     test("peek prints petals before the query result when both flags are set", async () => {
         await Bun.write(
             configPath,

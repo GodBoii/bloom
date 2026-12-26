@@ -48,6 +48,7 @@ export class Bloom {
      *
      * @param options Controls which configuration values are printed.
      * @param options.petals Print the configured petals (`--petals` or `-p`).
+     * @param options.themes Print the defined theme presets (`--themes` or `-t`).
      * @param options.query A static or interpolated source path (`--query` or `-q`).
      * @throws If a path is invalid, interpolation fails, or the temporary
      * config clone cannot be removed.

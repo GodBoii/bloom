@@ -18,6 +18,12 @@ export const peek = {
         configPath: "petals",
         describe: "Print the configured petals and their mappings",
     },
+    themes: {
+        alias: "t",
+        type: "boolean",
+        configPath: "theme.presets.palettes",
+        describe: "Print all the defined theme presets"
+    },
     query: {
         alias: "q",
         type: "string",
