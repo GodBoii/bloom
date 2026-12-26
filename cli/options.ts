@@ -11,11 +11,11 @@ export const edit = {
     },
 } as const satisfies Record<string, Options>;
 
-/** Boolean flags select their own config key. String options supply a path. */
 export const peek = {
     petals: {
         alias: "p",
         type: "boolean",
+        configPath: "petals",
         describe: "Print the configured petals and their mappings",
     },
     query: {
@@ -23,7 +23,7 @@ export const peek = {
         type: "string",
         describe: "Print a config value by path, including ${...} references",
     },
-} as const satisfies Record<string, Options>;
+} as const satisfies Record<string, Options & { configPath?: string }>;
 
 export const apply = {
     font: {
@@ -55,9 +55,10 @@ export const apply = {
 /**
  * Collects the config paths requested by `bloom peek` in option declaration order.
  *
- * An enabled boolean flag selects its own name. A string option supplies a path,
- * including any placeholders that Bloom will resolve when it reads the config.
- * Reading only declared option names prevents aliases from duplicating output.
+ * An enabled flag reads the `configPath` declared on its option. Options
+ * without a `configPath`, such as `--query`, supply a path themselves, including
+ * any placeholders that Bloom will resolve when it reads the config. Reading
+ * only declared option names prevents aliases from duplicating output.
  *
  * @param options Parsed selections, with repeated queries grouped by yargs.
  * @returns The selected paths, or an empty array to request the full config.
@@ -65,8 +66,13 @@ export const apply = {
 export function peekPaths(options: PeekOptions): string[] {
     const names = Object.keys(peek) as (keyof PeekOptions)[];
     return names
-        .flatMap(name => options[name] === true ? name : options[name])
-        .filter(path => typeof path === "string");
+        .flatMap(name => {
+            const selected = options[name];
+            if (selected === undefined || selected === false) return [];
+            const configPath = "configPath" in peek[name] ? peek[name].configPath : undefined;
+            return configPath !== undefined ? [configPath] : selected;
+        })
+        .filter((path): path is string => typeof path === "string");
 }
 
 /** Only declared overrides reach Bloom.apply, which skips undefined values. */
