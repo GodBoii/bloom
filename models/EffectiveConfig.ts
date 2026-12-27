@@ -1,3 +1,4 @@
+import { escapePath } from "dot-prop";
 import { readConfigPath } from "../utils/configPath";
 import { isRecord } from "../utils/validation";
 import type { JsonContent, JsonValue } from "./Contents/JsonContent";
@@ -16,7 +17,14 @@ export class EffectiveConfig {
     /**
      * Reads a static or interpolated config path from the effective view.
      *
+     * When `petalName` is supplied, a leading `active_palette` path segment is a
+     * petal-scoped macro for `theme.active.<petalName>`. For example, in a
+     * petal named `ghostty`, `active_palette` reads `theme.active.ghostty` and
+     * `active_palette.${theme.variant}` reads
+     * `theme.active.ghostty.${theme.variant}`.
+     *
      * @param path A static path or a path containing `${...}` references.
+     * @param petalName Optional current petal name for the `active_palette` macro.
      * @returns The selected JSON value, or `undefined` for a missing static path.
      * @throws A {@link TypeError} if interpolation fails or a lookup needs a
      * named palette that is not defined.
@@ -26,22 +34,33 @@ export class EffectiveConfig {
      * const theme = effective.readPath("theme.active.zed.${theme.variant}");
      * ```
      */
-    public readPath(path: string): JsonValue | undefined {
+    public readPath(path: string, petalName?: string): JsonValue | undefined {
+        const resolvedPath = petalName === undefined ? path : this.petalPath(path, petalName);
         let value: JsonValue | undefined;
         try {
-            value = readConfigPath(this.content, path);
+            value = readConfigPath(this.content, resolvedPath);
         } catch (error) {
-            const missing = this.usesActivePalette(path) ? this.activePaletteError() : undefined;
+            const missing = this.usesActivePalette(resolvedPath) ? this.activePaletteError() : undefined;
             if (missing) throw new TypeError(missing, { cause: error });
             throw error;
         }
 
-        if (value === undefined && this.usesActivePalette(path)) {
+        if (value === undefined && this.usesActivePalette(resolvedPath)) {
             const missing = this.activePaletteError();
             if (missing) throw new TypeError(missing);
         }
 
         return value;
+    }
+
+    /** Expands the petal-scoped `active_palette` macro to `theme.active.<petalName>`. */
+    private petalPath(path: string, petalName: string): string {
+        if (!petalName.trim()) return path;
+        if (path === "active_palette") return `theme.active.${escapePath(petalName)}`;
+        if (path.startsWith("active_palette.") || path.startsWith("active_palette[")) {
+            return `theme.active.${escapePath(petalName)}${path.slice("active_palette".length)}`;
+        }
+        return path;
     }
 
     /**

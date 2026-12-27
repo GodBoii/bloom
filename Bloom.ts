@@ -6,9 +6,11 @@ import type { EffectiveConfig } from "./models/EffectiveConfig";
 import { JsonEditor } from "./services/Editors/JsonEditor";
 import { PaletteLoader } from "./services/PaletteLoader";
 import { PaletteResolver } from "./services/PaletteResolver";
+import { PetalLoader } from "./services/PetalLoader";
+import { PetalResolver } from "./services/PetalResolver";
 import { PetalBatch, type ResolvedMapping } from "./services/PetalBatch";
 import * as fh from "./utils/file";
-import { isBlankPetal, isBloomConfig } from "./utils/validation";
+import { isBlankPetal, isBloomConfig, isConfiguredPetal, isPetalList } from "./utils/validation";
 
 /**
  * Reads Bloom's JSON/JSONC config and applies mappings to JSON, Ghostty, and TOML petals.
@@ -48,7 +50,8 @@ export class Bloom {
      * option declaration order, with repeated queries in the order given. Each
      * value is formatted separately as JSON, with color when the terminal
      * supports it. Selected paths resolve against the effective view, which
-     * includes inline and external palettes and the computed `theme.active`.
+     * includes inline and external palettes and petals plus the computed
+     * `theme.active`.
      * A missing static path prints `undefined`.
      * Bloom resolves all queries before printing the first result.
      *
@@ -93,7 +96,7 @@ export class Bloom {
      * Overrides are written to the persisted config clone before Bloom builds
      * the effective view and resolves placeholders in source paths. Only the
      * requested overrides can be saved; computed palette fields and external
-     * palette entries are never written back. Bloom saves overrides to its own
+     * palette or petal entries are never written back. Bloom saves overrides to its own
      * config only after every petal succeeds. A mapping error leaves all
      * destinations and backups unchanged. A write failure during the commit can
      * leave earlier destinations updated.
@@ -123,8 +126,8 @@ export class Bloom {
                 hasOverrides = true;
             }
 
-            const petals = this.config.petals.filter(petal => !isBlankPetal(petal));
             const effective = await this.effectiveConfig();
+            const petals = this.effectivePetals(effective);
             await this.batch(petals, effective);
 
             if (hasOverrides) await this._config.apply(fh.CONFIG_PATH);
@@ -191,12 +194,32 @@ export class Bloom {
      * @throws If palette files cannot be loaded or palette resolution fails.
      */
     private async effectiveConfig(): Promise<EffectiveConfig> {
-        const externalPalettes = await new PaletteLoader(fh.PALETTES_DIR).load();
-        return new PaletteResolver(
+        const [externalPalettes, externalPetals] = await Promise.all([
+            new PaletteLoader(fh.PALETTES_DIR).load(),
+            new PetalLoader(fh.PETALS_DIR).load(),
+        ]);
+        const withPetals = new PetalResolver(
             this._config,
+            externalPetals,
+            fh.CONFIG_PATH,
+        ).resolve();
+        return new PaletteResolver(
+            withPetals,
             externalPalettes,
             fh.CONFIG_PATH,
         ).resolve();
+    }
+
+    /** Reads the combined inline and external petals from the effective view. */
+    private effectivePetals(config: EffectiveConfig): Petal[] {
+        const petals = config.readPath("petals");
+        if (!isPetalList(petals)) {
+            throw new TypeError("The Bloom config must define valid petals and mappings.");
+        }
+
+        return petals
+            .filter(petal => !isBlankPetal(petal) && isConfiguredPetal(petal as unknown as JsonValue))
+            .map(petal => petal as Petal);
     }
 
     /**
@@ -214,7 +237,7 @@ export class Bloom {
     private resolveMappings(petal: Petal, config: EffectiveConfig): ResolvedMapping[] {
         return petal.mappings.map(({ from, to }) => {
             try {
-                const value = config.readPath(from);
+                const value = config.readPath(from, petal.name);
                 if (value === undefined)
                     throw new TypeError(`Bloom config path '${from}' does not exist.`);
 

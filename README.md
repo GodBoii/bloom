@@ -2,7 +2,12 @@
 
 # 🌸 Bloom
 
+> [!WARNING]
+> Bloom is still being built and is under active development. Its config format and behavior may change between updates, so expect breaking changes. There is no automatic config migration yet.
+
 Bloom keeps your preferences in one place. Each linked app is a **petal**: a config file with mappings that tell Bloom which settings to update.
+
+Keep everything in one `config.json` or split palettes and petals into `~/.config/bloom/palettes/*.json` and `~/.config/bloom/petals/*.json`; the two styles can be mixed. In a mapping’s `from` path, `active_palette` is a petal-scoped macro for the selected palette’s value for that petal. See [Configuration](./docs/configuration.md).
 
 ## Demo
 

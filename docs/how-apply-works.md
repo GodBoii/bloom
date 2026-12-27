@@ -10,14 +10,14 @@ Bloom prepares every edit on a temporary copy. Once preparation succeeds, it wri
 ## Step by step
 
 1. **Load the config.** Bloom creates `~/.config/bloom/config.json` if it’s missing, then parses the file and makes a temporary copy.
-2. **Apply overrides, build the effective palette view, and check petals.** Bloom sets values from `-f`, `-s`, `-t`, and `-v` in memory, then loads optional `~/.config/bloom/palettes/*.json` files and builds one effective view combining inline and external palettes with the computed `theme.active` alias for `palettes.${theme.palette}`. Legacy `theme.presets.palettes`, a saved `theme.active`, duplicate palette names, invalid palette shapes, and malformed/unreadable palette files stop the run before any app file, backup, or saved selection changes. Bloom validates the petal list, skips blank petals, and stops if a petal is only partially filled.
-3. **Resolve every mapping.** For each configured petal in config order, Bloom reads each `from` path against the effective view (expanding `${...}` placeholders as described in [Dynamic paths](./dynamic-paths.md)) and clones the value. A missing source, invalid placeholder, or missing active palette stops the run before any app file or backup changes.
+2. **Apply overrides, build the effective view, and check petals.** Bloom sets values from `-f`, `-s`, `-t`, and `-v` in memory, loads optional `~/.config/bloom/palettes/*.json` and `~/.config/bloom/petals/*.json` files, and builds one effective view combining inline and external palettes and petals with the computed `theme.active` value for `palettes.${theme.palette}`. External petal filenames supply petal names. A saved `theme.active`, duplicate palette or petal names, invalid palette/petal shapes, and malformed/unreadable external files stop the run before any app file, backup, or saved selection changes. Bloom validates the combined petal list, skips blank inline petals, and stops if a petal is only partially filled.
+3. **Resolve every mapping.** For each configured petal in config order, Bloom expands a leading `active_palette` in `from` to `theme.active.<petal.name>`, reads each `from` path against the effective view (expanding `${...}` placeholders as described in [Dynamic paths](./dynamic-paths.md)), and clones the value. A missing source, invalid placeholder, or missing active palette stops the run before any app file or backup changes.
 4. **Stage every petal.** For each petal, Bloom:
    - chooses an editor from `format`, or infers it from the extension of `path`;
    - resolves `~` and follows symlinks on the destination path to find the real file;
    - reads the file once into memory as a snapshot, parses it, applies all mappings in memory, and writes the result to a temporary working file in the system temp directory.
 5. **Commit in config order.** For each staged petal, Bloom writes a backup of the bytes that petal started from, then writes the updated working file to the petal's destination path.
-6. **Save overrides.** Only after every petal has committed does Bloom write the overridden config values back to `~/.config/bloom/config.json`. Only the original clone is persisted; computed `theme.active` and external palette entries are never written into the config.
+6. **Save overrides.** Only after every petal has committed does Bloom write the overridden config values back to `~/.config/bloom/config.json`. Only the original clone is persisted; computed `theme.active` values and external palette or petal entries are never written into the config.
 7. **Clean up.** Temporary working copies are deleted, whether the run succeeded or failed. Backups stay behind.
 
 ## Backups
@@ -52,7 +52,7 @@ If two petals point at the same real file — including two different symlinks t
 | When it fails | What happens |
 | --- | --- |
 | Config is invalid or a petal is partially filled | Nothing is written to app files or backups. |
-| Palette configuration or an external palette file is invalid, duplicated, or legacy | Nothing is written to app files, backups, or saved overrides. |
+| Palette or petal configuration or an external file is invalid or duplicated | Nothing is written to app files, backups, or saved overrides. |
 | A mapping source path is missing or a placeholder is invalid | Nothing is written to app files or backups. |
 | A petal's destination file is missing, unreadable, or fails to parse | Nothing is written to app files or backups; earlier staged temp files are cleaned up. |
 | A value is incompatible with a petal's format (for example, `null` for TOML) | Nothing is written to app files or backups. |

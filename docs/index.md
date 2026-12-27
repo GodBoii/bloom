@@ -1,16 +1,19 @@
 ---
 title: Introduction
-description: "Use Bloom to update settings across apps from one config file."
+description: "Use Bloom to update settings across apps from one shared config."
 order: 1
 group: Getting started
 ---
+
+> [!WARNING]
+> Bloom is still being built and under active development. Expect breaking changes to its config format and behavior between updates; there is no automatic migration yet.
 
 Bloom is a command-line tool for sharing settings across apps. For example, your editor and terminal might use different keys for the same font. Store the font name once in Bloom and tell it where each app expects that value.
 
 ## How it works
 
 1. [Install Bloom](./installation.md) on macOS or Linux with Git and Bun.
-2. Run `bloom edit` to open [your config](./configuration.md). Each entry in the `petals` array links one existing app file to Bloom. We call that entry a **petal**.
+2. Run `bloom edit` to open [your config](./configuration.md). A **petal** links one existing app file to Bloom. Petals can live in the `petals` array in `config.json` or in `~/.config/bloom/petals/<name>.json`.
 3. Run `bloom peek -q 'font.face'` to check the saved font name. This only shows the source value. It doesn’t check the app file or show a diff.
 4. When you’re ready, run `bloom apply` to update all configured petals. Reload your apps if needed.
 
@@ -26,6 +29,26 @@ Here’s one entry for the `petals` array. Use the path to your own Ghostty file
 ```
 
 That mapping reads `font.face` from Bloom's config and writes it to `font-family` in `~/.config/ghostty/config.ghostty`.
+
+## Ways to organize your config
+
+- **Single file:** keep `palettes` and all petals in the `petals` array inside `config.json`. The array can contain as many petal objects as apps you want to update.
+- **One file per petal or palette:** save each petal as `~/.config/bloom/petals/<name>.json` and each palette as `~/.config/bloom/palettes/<name>.json`. The filenames supply their names, so petal files can omit `name`.
+- **Mixed:** combine inline entries with files in either folder. Bloom merges them in memory.
+
+In a petal mapping, `active_palette` is a petal-scoped macro for the selected palette’s value for that petal. For a petal named `ghostty`, `"from": "active_palette"` reads `theme.active.ghostty`; for a petal named `zed`, `"from": "active_palette.${theme.variant}"` reads `theme.active.zed.${theme.variant}`:
+
+```json
+{
+    "name": "zed",
+    "path": "~/.config/zed/settings.json",
+    "mappings": [
+        { "from": "active_palette.${theme.variant}", "to": "theme" }
+    ]
+}
+```
+
+See [Configuration](./configuration.md#configuration-styles) for a complete inline multi-petal example and [The `active_palette` macro](./configuration.md#the-active_palette-macro) for the expansion rules.
 
 ## Before you apply
 

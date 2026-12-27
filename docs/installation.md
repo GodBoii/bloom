@@ -46,7 +46,7 @@ bloom edit
 
 If you haven’t set `VISUAL` or `EDITOR`, specify an installed editor, such as `bloom edit -e nano`.
 
-The first time you run `edit`, `peek`, or `apply`, Bloom creates a missing config from its bundled template. The starter petal is blank, so applying it won’t update any apps. [Link an app](./configuration.md#petals) before your first apply.
+The first time you run `edit`, `peek`, or `apply`, Bloom creates a missing config from its bundled template. The starter petal is blank, so applying it won’t update any apps. [Link an app](./configuration.md#petals) inline in `config.json` or in a file under `~/.config/bloom/petals/` before your first apply.
 
 ## Updating
 
@@ -56,4 +56,4 @@ Run the update from the Bloom source directory you cloned earlier.
 git pull --ff-only && ./install.sh
 ```
 
-The installer replaces the executable and leaves your existing config in place. Bloom never migrates your config automatically: if it still uses the older `theme.presets.palettes` layout, move those definitions to `palettes` or `~/.config/bloom/palettes/` and update mappings to `theme.active` as described in [Configuration](./configuration.md#migrating-from-themepresetspalettes).
+The installer replaces the executable and leaves your existing config in place. Bloom is still under active development, so config formats may change between updates and there is no automatic migration yet. Check the current [Configuration](./configuration.md) guide after updating.

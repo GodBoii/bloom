@@ -5,7 +5,7 @@ order: 8
 group: Reference
 ---
 
-Each example below is one entry in your [`petals` array](./configuration.md#petals). Use paths that point to existing files and set the corresponding source values in Bloom.
+Each example below is one petal entry. It can live in your [`petals` array](./configuration.md#petals) or in `~/.config/bloom/petals/<name>.json` without the `name` field. Use paths that point to existing files and set the corresponding source values in Bloom.
 
 ## Format names and extensions
 

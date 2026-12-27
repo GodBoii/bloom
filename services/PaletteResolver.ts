@@ -13,9 +13,9 @@ import { isRecord } from "../utils/validation";
  * unrelated keys or literal keys with dots. External entries are never copied
  * into the persisted document.
  *
- * Legacy `theme.presets.palettes` definitions and an explicitly saved
- * `theme.active` are rejected instead of being ignored or shadowed. Duplicate
- * palette names across inline and external sources report both locations.
+ * An explicitly saved `theme.active` is rejected instead of being shadowed.
+ * Duplicate palette names across inline and external sources report both
+ * locations.
  */
 export class PaletteResolver {
     public constructor(
@@ -29,8 +29,7 @@ export class PaletteResolver {
      *
      * @returns A read-only effective config whose palette lookups are resolved.
      * @throws If the config, palette definitions, or palette selection is
-     * invalid, sources duplicate a palette name, or the legacy palette layout is
-     * present.
+     * invalid or sources duplicate a palette name.
      *
      * @example Resolve inline and external palettes before applying mappings.
      * ```ts
@@ -43,8 +42,6 @@ export class PaletteResolver {
         if (!isRecord(original)) {
             throw new TypeError("The Bloom config must be a JSON object.");
         }
-
-        this.rejectLegacyPalettes(original);
 
         const data = structuredClone(original);
         const theme = isRecord(data.theme) ? data.theme : undefined;
@@ -105,23 +102,6 @@ export class PaletteResolver {
 
         return Object.fromEntries(
             Array.from(combined, ([name, { palette }]) => [name, palette]),
-        );
-    }
-
-    /** Rejects the old palette layout with migration instructions. */
-    private rejectLegacyPalettes(config: JsonObject): void {
-        const theme = config.theme;
-        if (!isRecord(theme)) return;
-
-        const presets = theme.presets;
-        if (!isRecord(presets) || !Object.hasOwn(presets, "palettes")) return;
-
-        throw new TypeError(
-            "Unsupported legacy palette config at 'theme.presets.palettes'. "
-            + "Move those definitions to top-level 'palettes' (or one file per palette in "
-            + "~/.config/bloom/palettes/), and change mappings from "
-            + "'theme.presets.palettes.${theme.palette}...' to 'theme.active...' "
-            + "(or 'palettes.${theme.palette}...'). Bloom did not modify your config.",
         );
     }
 

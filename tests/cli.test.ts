@@ -614,6 +614,92 @@ palette = 'old' # active palette
         expect(await Bun.file(settings).text()).toBe(originalSettings);
     });
 
+    test("external petal files supply names and use the petal-scoped active_palette macro", async () => {
+        const petalsDir = join(home, ".config", "bloom", "petals");
+        const ghostty = join(cwd, "ghostty.conf");
+        await mkdir(petalsDir, { recursive: true });
+        await Bun.write(join(petalsDir, "ghostty.json"), JSON.stringify({
+            path: ghostty,
+            format: "ghostty",
+            mappings: [{ from: "active_palette", to: "theme" }],
+        }));
+        await Bun.write(ghostty, "theme = Old Theme\n");
+        await Bun.write(configPath, JSON.stringify({
+            theme: { palette: "catppuccin" },
+            palettes: { catppuccin: { ghostty: "Catppuccin Mocha" } },
+        }));
+
+        const preview = await runCli(["peek", "-p"]);
+        expect(preview.exitCode).toBe(0);
+        expect(JSON.parse(preview.stdout)).toEqual([{
+            name: "ghostty",
+            path: ghostty,
+            format: "ghostty",
+            mappings: [{ from: "active_palette", to: "theme" }],
+        }]);
+        expect((await runCli(["peek", "-q", "theme.active.ghostty"])).stdout.trim()).toBe(
+            JSON.stringify("Catppuccin Mocha"),
+        );
+
+        const applied = await runCli(["apply"]);
+        expect(applied.exitCode).toBe(0);
+        expect(await Bun.file(ghostty).text()).toBe("theme = Catppuccin Mocha\n");
+    });
+
+    test("resolves the petal-scoped active_palette macro in inline petals", async () => {
+        const ghostty = join(cwd, "ghostty.conf");
+        const zed = join(cwd, "zed.json");
+        await Bun.write(ghostty, "theme = Old Theme\n");
+        await Bun.write(zed, '{"theme":"Old Theme"}');
+        await Bun.write(configPath, JSON.stringify({
+            theme: { palette: "kanagawa", variant: "italic" },
+            palettes: {
+                kanagawa: {
+                    ghostty: "Kanagawa Dragon",
+                    zed: { regular: "Kanagawa Dragon", italic: "Kanagawa Dragon Italic" },
+                },
+            },
+            petals: [
+                {
+                    name: "ghostty",
+                    path: ghostty,
+                    format: "ghostty",
+                    mappings: [{ from: "active_palette", to: "theme" }],
+                },
+                {
+                    name: "zed",
+                    path: zed,
+                    mappings: [{ from: "active_palette.${theme.variant}", to: "theme" }],
+                },
+            ],
+        }));
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(0);
+        expect(await Bun.file(ghostty).text()).toBe("theme = Kanagawa Dragon\n");
+        expect(await Bun.file(zed).json()).toEqual({ theme: "Kanagawa Dragon Italic" });
+    });
+
+    test("rejects duplicate petal names across config and the petals folder", async () => {
+        const petalsDir = join(home, ".config", "bloom", "petals");
+        const target = join(cwd, "settings.json");
+        await mkdir(petalsDir, { recursive: true });
+        await Bun.write(join(petalsDir, "zed.json"), JSON.stringify({
+            path: target,
+            mappings: [{ from: "font.face", to: "font" }],
+        }));
+        await Bun.write(target, "{}");
+        await Bun.write(configPath, JSON.stringify({
+            font: { face: "Mono" },
+            petals: [{ name: "zed", path: target, mappings: [{ from: "font.face", to: "font" }] }],
+        }));
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("Duplicate petal name 'zed'");
+        expect(await Bun.file(target).text()).toBe("{}");
+    });
+
     test("inline palettes resolve variants across two destinations and save only selections", async () => {
         const ghostty = join(cwd, "ghostty.conf");
         const zed = join(cwd, "zed.json");

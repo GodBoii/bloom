@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import legacyConfig from "./fixtures/legacy-config.json";
 import { JsonContent, type JsonObject, type JsonValue } from "../models/Contents/JsonContent";
 import { PaletteResolver } from "../services/PaletteResolver";
 
@@ -48,6 +47,32 @@ describe("inline palette resolution", () => {
         );
         expect(effective.readPath("${selector}")).toEqual({ "literal.key": "untouched" });
         expect(effective.readPath("theme.palette")).toBe("catppuccin");
+    });
+
+    test("resolves the petal-scoped active_palette macro from a petal name", () => {
+        const effective = resolve({
+            theme: { palette: "catppuccin", variant: "italic" },
+            palettes: {
+                catppuccin: {
+                    ghostty: "Catppuccin Mocha",
+                    zed: { regular: "Catppuccin Mocha", italic: "Catppuccin Mocha Italic" },
+                },
+            },
+        });
+
+        expect(effective.readPath("active_palette", "ghostty")).toBe("Catppuccin Mocha");
+        expect(effective.readPath("active_palette.${theme.variant}", "zed")).toBe(
+            "Catppuccin Mocha Italic",
+        );
+        expect(effective.readPath("active_palette")).toBeUndefined();
+        expect(effective.readPath("active_palette.ghostty")).toBeUndefined();
+        expect(effective.readPath("active_palette", "starship")).toBeUndefined();
+
+        const literal = resolve({
+            theme: { palette: "catppuccin" },
+            palettes: { catppuccin: { "night.v2": "Literal key" } },
+        });
+        expect(literal.readPath("active_palette", "night.v2")).toBe("Literal key");
     });
 
     test("allows absent and empty palette sections without an active value", () => {
@@ -154,20 +179,6 @@ describe("inline palette resolution", () => {
         );
         expect(effective.readPath("palettes.${theme.palette}.ghostty")).toBe("Night");
         expect(Object.hasOwn(effective.readPath("palettes") as JsonObject, name)).toBe(true);
-    });
-
-    test("rejects the isolated legacy palette fixture with migration steps", () => {
-        const legacy = structuredClone(legacyConfig) as JsonValue;
-        const before = structuredClone(legacy);
-
-        expect(() => resolve(legacy)).toThrow(
-            /theme\.presets\.palettes[\s\S]*top-level 'palettes'[\s\S]*theme\.active[\s\S]*did not modify/,
-        );
-        expect(legacy).toEqual(before);
-
-        expect(() => resolve({
-            theme: { presets: { palettes: {} } },
-        })).toThrow("theme.presets.palettes");
     });
 
     test.each([
