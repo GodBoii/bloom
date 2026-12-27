@@ -1,8 +1,7 @@
+![](bloom.png)
 # 🌸 Bloom
 
 Bloom keeps your preferences in one place. Each linked app is a **petal**: a config file with mappings that tell Bloom which settings to update.
-
-> 🌱 One config, many petals.
 
 ## Install
 
