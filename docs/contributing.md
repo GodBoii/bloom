@@ -65,22 +65,6 @@ For a new format or editor, the [Architecture guide](./architecture.md#adding-a-
 
 Not sure where to start? Open an [issue](https://github.com/proudhAteR/bloom/issues) and say hi — I'd love to hear what you want Bloom to do next.
 
-## Publishing a release
-
-To test all four builds without publishing, open Actions → Release → Run workflow on GitHub. Manual runs upload test artifacts only. Only a version tag push can create a draft.
-
-Set `version` in `package.json` to a stable version such as `0.1.0` or a numbered prerelease such as `0.1.0-alpha.1`, `0.1.0-beta.1` or `0.1.0-rc.1`. Add optional notes in `.github/releases/v<version>.md` and commit the changes. The CLI reads this value directly and Bun embeds it in the standalone binary. From the commit you want to release, run
-
-```sh
-tag="v$(bun run index.ts --version)"
-git tag "$tag"
-git push origin "$tag"
-```
-
-The release workflow runs tests, builds standalone binaries and checks the CLI version against the tag on each platform. Once all four builds pass, it creates a draft with four archives, `SHA256SUMS` and a version-specific `get.sh`. Prerelease drafts have the prerelease box selected. Without a notes file, GitHub generates the notes.
-
-Review the six assets, notes and prerelease setting in GitHub Releases before publishing. Published assets are immutable. Fixes require a new version and tag.
-
 ## License
 
 Bloom is open source under the [MIT License](../LICENSE).

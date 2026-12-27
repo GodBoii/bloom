@@ -9,6 +9,8 @@ if ! command -v bun >/dev/null 2>&1; then
     exit 1
 fi
 
+cd "$repo_dir"
+bun install --frozen-lockfile --ignore-scripts
 mkdir -p "$repo_dir/dist" "$install_dir"
 
 bun build \

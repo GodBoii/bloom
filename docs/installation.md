@@ -1,43 +1,29 @@
 ---
 title: Installation
-description: "Install a standalone Bloom release on macOS or Linux."
+description: "Build and install Bloom with Git and Bun on macOS or Linux."
 order: 2
 group: Getting started
 ---
 
 ## Install
 
-Check [GitHub Releases](https://github.com/proudhAteR/bloom/releases) for the first alpha. Until it is published, [build from source](#build-from-source).
-
-Once published, download and inspect the alpha installer on macOS or Linux (ARM64 or x86-64). Back up your app configs before running `bloom apply`.
+Install Git and [Bun](https://bun.com) on macOS or Linux, then run
 
 ```sh
-installer=$(mktemp) &&
-  curl -q -fsSL --proto '=https' https://github.com/proudhAteR/bloom/releases/download/v0.1.0-alpha.1/get.sh -o "$installer" &&
-  cat "$installer"
+git clone https://github.com/proudhAteR/bloom.git &&
+  cd bloom &&
+  ./install.sh
 ```
 
-If you trust the script, run it in the same terminal without sudo.
+The script installs dependencies from `bun.lock`, builds `dist/bloom`, and copies it to `~/.bun/bin/bloom` or `$BUN_INSTALL/bin/bloom` if you set `BUN_INSTALL`. No sudo is needed.
+
+If your shell cannot find Bloom, add this line to your shell profile and run it in your current terminal.
 
 ```sh
-sh "$installer"
+export PATH="${BUN_INSTALL:-$HOME/.bun}/bin:$PATH"
 ```
 
-The installer selects the archive for your platform, verifies its SHA-256 checksum, and installs `bloom` in `~/.local/bin`. It uses curl, tar, awk, and either sha256sum or shasum. You can also [download the archive and checksums](https://github.com/proudhAteR/bloom/releases) and extract the executable yourself.
-
-If your shell cannot find `bloom`, add this line to your shell profile and run it in your current terminal.
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-To choose a different directory, set `BLOOM_INSTALL_DIR` before running the installer. For example, if you previously installed from source, use the same directory to avoid having two copies on your PATH.
-
-```sh
-export BLOOM_INSTALL_DIR="${BUN_INSTALL:-$HOME/.bun}/bin"
-```
-
-The checksums help detect corrupted downloads. Both the installer and checksums come from the same GitHub release, so installation depends on trusting the release publisher.
+If you previously installed Bloom in `~/.local/bin`, use `command -v bloom` to check which copy runs.
 
 ## Verify
 
@@ -61,19 +47,12 @@ bloom edit
 
 ## Updating
 
-Each release installer downloads its own version. To upgrade, download and inspect the new release’s `get.sh` and run it again. The `latest` URL only selects stable releases. Your config stays in place. Use `command -v bloom` to check which executable your shell finds.
-
-## Build from source
-
-For development, install Git and [Bun](https://bun.com), then run
+From your Bloom checkout, run
 
 ```sh
-git clone https://github.com/proudhAteR/bloom.git
-cd bloom
-bun install --frozen-lockfile
-bun run index.ts --help
+git pull --ff-only && ./install.sh
 ```
 
-Optionally run `./install.sh` to compile `dist/bloom` and install it in `${BUN_INSTALL:-$HOME/.bun}/bin`.
+Your existing config stays in place. Back up your app configs before running `bloom apply`.
 
 Ready to add an app? Head to [Configuration](./configuration.md).

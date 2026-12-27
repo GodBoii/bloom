@@ -6,23 +6,9 @@ Bloom keeps your preferences in one place. Each linked app is a **petal**: a con
 
 ## Install
 
-Check [GitHub Releases](https://github.com/proudhAteR/bloom/releases) for the first alpha. Until it is published, [build from source](./docs/installation.md#build-from-source).
+With Git and [Bun](https://bun.com) installed, clone this repository and run `./install.sh` from the project directory. The script installs dependencies and builds Bloom locally.
 
-Once published, download and inspect the alpha installer on macOS or Linux (ARM64 or x86-64). Back up your app configs before running `bloom apply`.
-
-```sh
-installer=$(mktemp) &&
-  curl -q -fsSL --proto '=https' https://github.com/proudhAteR/bloom/releases/download/v0.1.0-alpha.1/get.sh -o "$installer" &&
-  cat "$installer"
-```
-
-If you trust the script, run it in the same terminal without sudo.
-
-```sh
-sh "$installer"
-```
-
-The installer downloads a standalone binary to `~/.local/bin`. You can also [download a release manually](https://github.com/proudhAteR/bloom/releases). Git and Bun are optional.
+[Installation commands and updates](./docs/installation.md#install)
 
 ## Documentation
 
