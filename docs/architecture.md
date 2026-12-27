@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: "A map of the Bloom codebase: how commands flow through the app, how editors and content models fit together, and where to add a new format."
+description: "Follow a command from argument parsing through staged file edits, then learn how to add a format."
 order: 11
 group: Community
 ---
@@ -28,7 +28,7 @@ services/
   PetalBatch.ts             Stage, commit, and clean up a multi-petal apply
   Editors/
     FileEditor.ts           Abstract base that parses and clones files
-    JsonEditor.ts           JSONC parser -> JsonContent
+    JsonEditor.ts           Bun.JSONC parser -> JsonContent
     GhosttyEditor.ts        Line parser -> GhosttyContent
     TomlEditor.ts           TOML parser -> TomlContent
 utils/
@@ -40,7 +40,7 @@ utils/
 tests/                      Bun tests for CLI, paths, Ghostty, JSON editor
 ```
 
-## Request flow
+## Command flow
 
 ### Startup and config loading
 
@@ -68,11 +68,11 @@ Every real command creates a `Bloom` instance with `Bloom.create()`:
 `Bloom.apply(overrides)` is the core flow:
 
 1. Each override is written into the in-memory config clone (`font.face`, `font.size`, `theme.palette`, `theme.variant`).
-2. The `Bloom.config` getter validates the petal list with `isBloomConfig()` and skips blank petals via `isBlankPetal()`.
-3. `resolveMappings()` reads every mapping's `from` path with `${...}` support and wraps failures with the petal name and destination. Values are `structuredClone`d so one mapping cannot mutate shared config data.
-4. `PetalBatch.stage()` picks an editor from the petal's `format` or its path extension, resolves `realpath`, clones the target through the editor, applies all mappings in memory, and writes a temporary working file. Tracked `latestByPath` maps a real path to the newest staged working file so petals sharing a target chain their edits.
+2. The `Bloom.config` getter validates the petal list with `isBloomConfig()`. Then `apply()` filters out blank petals with `isBlankPetal()`.
+3. `resolveMappings()` reads every mapping's `from` path with `${...}` support and wraps failures with the petal name and destination. Bloom copies each value with `structuredClone()` so one mapping cannot mutate shared config data.
+4. `PetalBatch.stage()` picks an editor from the petal's `format` or its path extension, resolves `realpath`, clones the target through the editor, applies all mappings in memory, and writes a temporary working file. The `latestByPath` map links a real path to the newest staged working file so petals sharing a target chain their edits.
 5. `PetalBatch.commit()` writes each petal's `previous.<extension>` backup from its captured snapshot and then copies the working file to the destination, in config order.
-6. Overrides are persisted to the config file only after every petal commits; `finally` cleans up temp working copies and the config clone.
+6. The batch cleans up its working files in a `finally` block. After a successful batch, Bloom saves any overrides. A separate `finally` block cleans up the config clone.
 
 Validation uses a small set of guards in `utils/validation.ts`: a petal is either completely blank or a configured petal with non-blank `name` and `path`, a valid optional `format`, and at least one mapping with non-blank `from` and `to`.
 
@@ -88,7 +88,7 @@ Current format-specific behavior:
 
 | Content class | Reads/updates | Write strategy |
 | --- | --- | --- |
-| `JsonContent` | `dot-prop` paths over parsed JSON; remembers mutations | `jsonc-parser` targeted edits against the original snapshot; detects indent and EOL style |
+| `JsonContent` | `dot-prop` paths over parsed JSON; remembers mutations | `jsonc-parser` edits the snapshot using the detected indentation and line endings |
 | `GhosttyContent` | Parsed line objects; looks up/updates the last active assignment | Rebuilds text from original line strings plus replacements/appends; preserves comments and endings |
 | `TomlContent` | `dot-prop` paths over parsed tables; rejects `null` recursively | `@decimalturn/toml-patch` patch of the original text, preserving comments |
 
@@ -116,4 +116,4 @@ bun test
 - `tests/ghostty.test.ts` covers the Ghostty line parser and content updates (comments, repeated keys, empty values, line endings).
 - `tests/services/Editors/JsonEditor.test.ts` covers file utilities and `JsonContent`/`JsonEditor` behavior: JSONC comments, nested and array paths, invalid indexes, non-container traversal, snapshot isolation, backups, and cleanup.
 
-There is no lint or format script configured; match the existing four-space indentation, double quotes, and JSDoc style in the surrounding files.
+There is no lint or format script configured. Match the existing four-space indentation, double quotes, and JSDoc style in the surrounding files.

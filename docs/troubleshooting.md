@@ -1,11 +1,25 @@
 ---
 title: Troubleshooting
-description: "Common Bloom errors, what they mean, and how to fix them."
+description: "Find the cause of common errors and recover from a failed apply."
 order: 6
 group: Guides
 ---
 
-Bloom reports failures as a single `Error:` line on stderr and exits with a non-zero status instead of printing a stack trace. This page lists the messages you are most likely to run into.
+If `bloom apply` failed, check which files changed before retrying. A new run can replace the [backups](./how-apply-works.md#backups) from the failed run.
+
+## Installation and setup
+
+### My shell can’t find Bloom
+
+Run `command -v bloom`. If it prints nothing or points to an old copy, check the [installation directory and PATH](./installation.md#install).
+
+### Apply succeeds but nothing changes
+
+Run `bloom peek -p`. Bloom skips the empty starter petal. [Link an existing file](./configuration.md#petals), make sure its mappings read the settings you changed, and reload the app if needed.
+
+### I can’t open an invalid config
+
+Bloom parses its config before launching the editor, so a syntax error can also stop `bloom edit`. Open `~/.config/bloom/config.json` directly in a text editor, fix the syntax, then try `bloom peek` again.
 
 ## Editor problems
 
@@ -27,11 +41,11 @@ The editor command started but exited unsuccessfully. Check the editor name and 
 
 ### `The Bloom config must define valid petals and mappings.`
 
-A petal is partially filled. Every petal must either be completely blank (the starter template) or configured with:
+Check that the config has a `petals` array and that each entry is valid. Every petal must either be completely blank (the starter template) or configured with:
 
-- a non-blank `name`;
-- a non-blank `path`;
-- at least one mapping, each with non-blank `from` and `to` values;
+- a non-blank `name`
+- a non-blank `path`
+- at least one mapping, each with non-blank `from` and `to` values
 - `format` omitted, empty, or a non-blank string.
 
 If you copied the starter petal to make a new one, fill in all of its required fields. See [Configuration](./configuration.md#blank-petals-and-validation).
@@ -59,7 +73,7 @@ Replace `"json"` with whichever format that file actually uses.
 
 The destination file in `path` does not exist or cannot be read. Bloom edits existing config files and never creates app configs. Check the path, remember that only a leading `~` is expanded, and make sure the file exists before running `bloom apply`.
 
-### Destination path and backup folder
+### Where is my backup?
 
 If you are looking for the pre-apply contents of a file, check `<system temp>/bloom-<uid>/<petal-name>/previous.<extension>`. The folder comes from the petal’s name. Use the configured file’s extension or, for extensionless files, its format. Older versions used `previous.json` for every format. Check the modification time if both files exist. See [How apply works](./how-apply-works.md#backups) and [Files and environment](./files-and-environment.md).
 
@@ -117,4 +131,4 @@ Bloom stops while staging the petal and leaves the file untouched. Fix the synta
 
 - Run `bloom peek` to print the parsed config.
 - Use `NO_COLOR=1` or pipe output to a file for plain text without ANSI colors.
-- For contributor-facing debugging, the test suite is a good reference for expected behavior; see [Contributing](./contributing.md) and [Architecture](./architecture.md).
+- Before sharing output in a bug report, remove private settings, paths, and tokens. See [Contributing](./contributing.md).
