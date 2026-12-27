@@ -25,14 +25,14 @@ group: Guides
 Before a petal's destination is overwritten, its previous bytes are saved to a durable backup under the system temp directory:
 
 ```text
-<system temp>/bloom-<uid>/<petal-name>/previous.json
+<system temp>/bloom-<uid>/<petal-name>/previous.<extension>
 ```
 
-On Linux that is usually `/tmp/bloom-<uid>/<petal-name>/previous.json`; on macOS it is under `$TMPDIR/bloom-<uid>/...`. The backup is always named `previous.json`, even when the petal's file is TOML or Ghostty config, because it stores the raw original bytes.
+On Linux that is usually `/tmp/bloom-<uid>/<petal-name>/previous.<extension>`; on macOS it is under `$TMPDIR/bloom-<uid>/...`. Bloom keeps the extension from the configured path. For example, `starship.toml` becomes `previous.toml` and `settings.jsonc` becomes `previous.jsonc`. An extensionless file uses the editor format, so Ghostty’s `config` becomes `previous.ghostty`.
 
 - The backup folder is derived from the petal's `name`. Spaces and unusual characters are replaced with `-`; a blank name becomes `unknown`.
-- Each `bloom apply` overwrites that petal's `previous.json` with the file's contents from just before that run.
-- Give petals unique names. Two petals with the same name share a backup folder, so the later one overwrites the earlier one's backup.
+- Each `bloom apply` replaces the matching backup with the file's contents from just before that run.
+- Give petals unique names. Two petals with the same name share a backup folder, so matching extensions can cause backups to overwrite each other.
 - Backups live in the temp directory and may be cleared by your OS. Copy anything you want to keep somewhere else.
 - Pass `-f`/`-s`/`-t`/`-v` overrides only save to Bloom's config after all petals succeed; a failed apply leaves the config file untouched.
 
@@ -43,7 +43,7 @@ Bloom resolves each petal's destination with `realpath` before staging, so a sym
 If two petals point at the same real file — including two different symlinks to it — the second petal starts from the first petal's staged result instead of the original file. That means:
 
 - edits chain in config order, so both petals' mappings land in the file;
-- the second petal's `previous.json` captures the file after the first petal's edits;
+- the second petal's backup captures the file after the first petal's edits;
 - the first petal's backup still holds the original file.
 
 ## Failure behavior

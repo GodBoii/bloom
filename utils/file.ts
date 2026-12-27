@@ -1,7 +1,8 @@
 import type { BunFile } from "bun";
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
+import type { Petal, PetalFormat } from "../models/BloomConfig";
 import baseConfig from "../config/base.json";
 
 /** Extensions used by Bloom-managed temporary files. */
@@ -32,9 +33,11 @@ export function petalTempPath(name: string): string {
     return join(BLOOM_TEMP_PATH, sanitizeFileName(name));
 }
 
-/** Returns the durable snapshot used to revert one petal. */
-export function petalBackupPath(name: string): string {
-    return join(petalTempPath(name), "previous.json");
+/** Preserve the configured extension, falling back to the editor for extensionless files. */
+export function petalBackupPath({ name, path }: Petal, format: PetalFormat): string {
+    const extension = extname(path);
+    const suffix = extension.length > 1 ? extension : `.${format}`;
+    return join(petalTempPath(name), `previous${suffix}`);
 }
 
 

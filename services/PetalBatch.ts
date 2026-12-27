@@ -86,7 +86,7 @@ export class PetalBatch {
             const backup = content.tmp + ".backup";
             await writeFile(backup, new Uint8Array(content.snapshot), { flag: "wx", mode: 0o600 });
             try {
-                await rename(backup, petalBackupPath(petal.name));
+                await rename(backup, petalBackupPath(petal, content.format));
             } finally {
                 await unlink(backup).catch(() => undefined);
             }

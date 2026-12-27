@@ -71,7 +71,7 @@ Every real command creates a `Bloom` instance with `Bloom.create()`:
 2. The `Bloom.config` getter validates the petal list with `isBloomConfig()` and skips blank petals via `isBlankPetal()`.
 3. `resolveMappings()` reads every mapping's `from` path with `${...}` support and wraps failures with the petal name and destination. Values are `structuredClone`d so one mapping cannot mutate shared config data.
 4. `PetalBatch.stage()` picks an editor from the petal's `format` or its path extension, resolves `realpath`, clones the target through the editor, applies all mappings in memory, and writes a temporary working file. Tracked `latestByPath` maps a real path to the newest staged working file so petals sharing a target chain their edits.
-5. `PetalBatch.commit()` writes each petal's `previous.json` backup from its captured snapshot and then copies the working file to the destination, in config order.
+5. `PetalBatch.commit()` writes each petal's `previous.<extension>` backup from its captured snapshot and then copies the working file to the destination, in config order.
 6. Overrides are persisted to the config file only after every petal commits; `finally` cleans up temp working copies and the config clone.
 
 Validation uses a small set of guards in `utils/validation.ts`: a petal is either completely blank or a configured petal with non-blank `name` and `path`, a valid optional `format`, and at least one mapping with non-blank `from` and `to`.

@@ -29,13 +29,13 @@ Bloom uses the operating system's temp directory (`os.tmpdir()`), then a private
 | --- | --- |
 | Working directory | `<system temp>/bloom-<uid>/` |
 | Temporary working copies | `<system temp>/bloom-<uid>/<petal-name>/<petal-name>.<uuid>.tmp` |
-| Petal backup | `<system temp>/bloom-<uid>/<petal-name>/previous.json` |
+| Petal backup | `<system temp>/bloom-<uid>/<petal-name>/previous.<extension>` |
 
 - On Linux, system temp is usually `/tmp`; on macOS it is a per-user folder under `/var/folders/...` reported by `TMPDIR`.
 - `<petal-name>` is the petal's `name` trimmed and sanitized: characters other than letters, digits, `.`, `_`, and `-` become `-`; an empty name, `.` or `..` becomes `unknown`.
 - Temporary `.tmp` working copies are removed after each run, including failed runs. A killed process may leave stale files behind; they are safe to delete.
-- `previous.json` backups are kept after the run and overwritten on the next apply for the same petal name. Despite the `.json` extension, backups contain the raw original bytes of the petal file, whatever its format.
-- Two petals with the same `name` share a backup folder and overwrite each other's backup. Use unique petal names.
+- Backups preserve the original bytes and the configured file extension. Files without an extension use the editor format, such as `previous.ghostty`.
+- Two petals with the same `name` share a backup folder and can overwrite each other’s backup if their extensions match. Use unique petal names.
 
 See [How apply works](./how-apply-works.md) for when each file is written.
 

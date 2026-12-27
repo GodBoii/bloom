@@ -312,6 +312,26 @@ describe("Bloom CLI", () => {
         }
     });
 
+    test.each([
+        ["settings.jsonc", "json", "previous.jsonc", '{ // keep\r\n  "theme": "old"\r\n}'],
+        ["starship.toml", "toml", "previous.toml", 'theme = "old" # keep\n'],
+        ["ghostty.conf", "ghostty", "previous.conf", "theme = old\n"],
+        ["config", "ghostty", "previous.ghostty", "theme = old\n"],
+    ])("backs up %s byte for byte using its extension or format", async (file, format, backup, original) => {
+        const path = join(cwd, file);
+        await Bun.write(path, original);
+        await Bun.write(configPath, JSON.stringify({
+            theme: "new",
+            petals: [{ name: "app", path, format, mappings: [{ from: "theme", to: "theme" }] }],
+        }));
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(0);
+        const folder = join(root, tempName, "app");
+        expect(await readdir(folder)).toEqual([backup]);
+        expect(await Bun.file(join(folder, backup)).text()).toBe(original);
+    });
+
     test("applies overrides before interpolation and preserves objects across shared destinations", async () => {
         const path = join(cwd, "app.json");
         const link = join(cwd, "app-link.json");
@@ -484,7 +504,7 @@ describe("Bloom CLI", () => {
     ])("rejects null at $target without rewriting the TOML file", async ({ value, target }) => {
         const path = join(cwd, "settings.toml");
         const original = 'theme = "old" # keep this\n';
-        const backup = join(root, tempName, "test-toml", "previous.json");
+        const backup = join(root, tempName, "test-toml", "previous.toml");
         await mkdir(dirname(backup), { recursive: true, mode: 0o700 });
         await Bun.write(backup, 'theme = "previous"\n');
         await Bun.write(path, original);

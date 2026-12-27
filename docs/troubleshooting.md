@@ -61,7 +61,7 @@ The destination file in `path` does not exist or cannot be read. Bloom edits exi
 
 ### Destination path and backup folder
 
-If you are looking for the pre-apply contents of a file, check `<system temp>/bloom-<uid>/<petal-name>/previous.json`. The folder name comes from the petal's `name`, not its path. See [How apply works](./how-apply-works.md#backups) and [Files and environment](./files-and-environment.md).
+If you are looking for the pre-apply contents of a file, check `<system temp>/bloom-<uid>/<petal-name>/previous.<extension>`. The folder comes from the petal’s name. Use the configured file’s extension or, for extensionless files, its format. Older versions used `previous.json` for every format. Check the modification time if both files exist. See [How apply works](./how-apply-works.md#backups) and [Files and environment](./files-and-environment.md).
 
 ## Mapping and dynamic path problems
 
