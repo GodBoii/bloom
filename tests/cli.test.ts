@@ -332,6 +332,53 @@ describe("Bloom CLI", () => {
         expect(await Bun.file(join(folder, backup)).text()).toBe(original);
     });
 
+    test.each(["my-app", "MY-APP"])("rejects a backup collision with %s before touching destinations or backups", async secondName => {
+        const first = join(cwd, "first.json");
+        const second = join(cwd, "second");
+        const backup = join(root, tempName, "my-app", "previous.json");
+        const config = JSON.stringify({
+            font: { face: "original" },
+            petals: [
+                { name: "my app", path: first, mappings: [{ from: "font.face", to: "font" }] },
+                { name: secondName, path: second, format: "json", mappings: [{ from: "font.face", to: "font" }] },
+            ],
+        });
+        await Bun.write(configPath, config);
+        await Bun.write(first, '{"font":"first"}');
+        await Bun.write(second, '{"font":"second"}');
+        await mkdir(dirname(backup), { recursive: true, mode: 0o700 });
+        await Bun.write(backup, "earlier backup");
+
+        const result = await runCli(["apply", "-f", "new"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("'my app'");
+        expect(result.stderr).toContain(`'${secondName}'`);
+        expect(result.stderr).toContain("previous.json");
+        expect(await Bun.file(first).text()).toBe('{"font":"first"}');
+        expect(await Bun.file(second).text()).toBe('{"font":"second"}');
+        expect(await Bun.file(backup).text()).toBe("earlier backup");
+        expect(await Bun.file(configPath).text()).toBe(config);
+        await expectNoWorkingCopies();
+    });
+
+    test("allows sanitized names to share a folder when their backup files differ", async () => {
+        const first = join(cwd, "first.json");
+        const second = join(cwd, "second.jsonc");
+        const petals = [
+            { name: "my app", path: first, mappings: [{ from: "font", to: "font" }] },
+            { name: "my-app", path: second, mappings: [{ from: "font", to: "font" }] },
+        ];
+        await Bun.write(configPath, JSON.stringify({ font: "new", petals }));
+        await Bun.write(first, '{"font":"first"}');
+        await Bun.write(second, '{"font":"second"}');
+
+        const result = await runCli(["apply"]);
+        expect(result.exitCode).toBe(0);
+        const folder = join(root, tempName, "my-app");
+        expect(await Bun.file(join(folder, "previous.json")).text()).toBe('{"font":"first"}');
+        expect(await Bun.file(join(folder, "previous.jsonc")).text()).toBe('{"font":"second"}');
+    });
+
     test("applies overrides before interpolation and preserves objects across shared destinations", async () => {
         const path = join(cwd, "app.json");
         const link = join(cwd, "app-link.json");

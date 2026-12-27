@@ -34,7 +34,7 @@ Bloom uses the operating system's temp directory (`os.tmpdir()`), then a private
 - `<petal-name>` is the petal's `name` trimmed and sanitized: characters other than letters, digits, `.`, `_`, and `-` become `-`; an empty name, `.` or `..` becomes `unknown`.
 - Temporary `.tmp` working copies are removed after each run, including failed runs. A killed process may leave stale files behind; they are safe to delete.
 - Backups preserve the original bytes and the configured file extension. Files without an extension use the editor format, such as `previous.ghostty`.
-- Two petals with the same `name` share a backup folder and can overwrite each other’s backup if their extensions match. Use unique petal names.
+- Petal names are sanitized for the backup folder. If two petals would write the same backup (including case-only differences), `apply` reports both names and stops before changing app files or backups. Rename one petal or use names that stay distinct after sanitization.
 
 See [How apply works](./how-apply-works.md) for when each file is written.
 

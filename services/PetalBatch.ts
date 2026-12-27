@@ -20,6 +20,7 @@ export interface ResolvedMapping {
 interface StagedPetal {
     petal: Petal;
     content: FileContent<unknown>;
+    backupPath: string;
 }
 
 /**
@@ -45,6 +46,7 @@ interface StagedPetal {
 export class PetalBatch {
     private readonly staged: StagedPetal[] = [];
     private readonly latestByPath = new Map<string, string>();
+    private readonly backupOwners = new Map<string, string>();
 
     /**
      * Applies a petal's mappings to a temporary copy of its destination.
@@ -66,7 +68,17 @@ export class PetalBatch {
         const source = this.latestByPath.get(path) ?? path;
         const content = await editor.clone(source, petal.name);
 
-        this.staged.push({ petal, content });
+        const backupPath = petalBackupPath(petal, content.format);
+        this.staged.push({ petal, content, backupPath }); // cleanup also owns rejected clones
+        // Treat case-only and equivalent Unicode spellings as conflicts even on
+        // case-sensitive hosts so a config is safe to use on macOS as well.
+        const key = backupPath.normalize("NFC").toLowerCase();
+        const owner = this.backupOwners.get(key);
+        if (owner !== undefined) {
+            throw new Error(`Petals '${owner}' and '${petal.name}' share backup path '${backupPath}'. Rename one of the petals.`);
+        }
+        this.backupOwners.set(key, petal.name);
+
         for (const { to, value } of mappings) content.set(to, value);
         await content.apply(content.tmp);
         this.latestByPath.set(path, content.tmp);
@@ -82,11 +94,11 @@ export class PetalBatch {
      * already succeeded remain in place.
      */
     public async commit(): Promise<void> {
-        for (const { petal, content } of this.staged) {
+        for (const { petal, content, backupPath } of this.staged) {
             const backup = content.tmp + ".backup";
             await writeFile(backup, new Uint8Array(content.snapshot), { flag: "wx", mode: 0o600 });
             try {
-                await rename(backup, petalBackupPath(petal, content.format));
+                await rename(backup, backupPath);
             } finally {
                 await unlink(backup).catch(() => undefined);
             }
