@@ -35,7 +35,7 @@ bun run index.ts --help
 bun run index.ts peek -q 'font.face'
 ```
 
-The CLI requires no build step while developing — Bun runs the TypeScript directly. `./install.sh` is only needed when you want a standalone binary. Tests are split between the CLI, config path interpolation, Ghostty parsing, and the JSON editor; see [Architecture](./architecture.md) for a tour of the codebase.
+The CLI requires no build step while developing — Bun runs the TypeScript directly. `./install.sh` is only needed when you want a standalone binary. Tests are split between the CLI, config path interpolation, palette resolution and files, Ghostty parsing, and the JSON editor; see [Architecture](./architecture.md) for a tour of the codebase.
 
 ## What’s next
 

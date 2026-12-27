@@ -1,6 +1,18 @@
+import type { PaletteMap } from "./Palette";
+
 export interface BloomConfig {
+    theme?: ThemeConfig;
+    /** Inline palette definitions. External palettes combine at read time. */
+    palettes?: PaletteMap;
     font: FontConfig;
     petals: Petal[];
+}
+
+export interface ThemeConfig {
+    /** Selected palette name, targeted by `bloom apply -t`. */
+    palette?: string;
+    /** Selected palette variant, targeted by `bloom apply -v`. */
+    variant?: string;
 }
 
 export interface Petal {
@@ -20,7 +32,7 @@ export interface Petal {
  * @example Use the active palette to select a Starship setting.
  * ```ts
  * const mapping: PetalMapping = {
- *   from: "presets.palettes.${theme.palette}.starship",
+ *   from: "theme.active.starship",
  *   to: "palette",
  * };
  * ```

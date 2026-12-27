@@ -21,6 +21,10 @@ Run `bloom peek -p`. Bloom skips the empty starter petal. [Link an existing file
 
 Bloom parses its config before launching the editor, so a syntax error can also stop `bloom edit`. Open `~/.config/bloom/config.json` directly in a text editor, fix the syntax, then try `bloom peek` again.
 
+### A palette file is broken, but I need to edit my config
+
+`bloom edit` does not load external palette files, so a broken file in `~/.config/bloom/palettes/` does not block editing `~/.config/bloom/config.json`. Fix or remove the bad palette file before running filtered `bloom peek` or `bloom apply`. Bare `bloom peek` also shows the on-disk config without loading palette files.
+
 ## Editor problems
 
 ### `Set VISUAL or EDITOR to an editor executable, such as nano.`
@@ -77,6 +81,39 @@ The destination file in `path` does not exist or cannot be read. Bloom edits exi
 
 If you are looking for the pre-apply contents of a file, check `<system temp>/bloom-<uid>/<petal-name>/previous.<extension>`. The folder comes from the petal’s name. Use the configured file’s extension or, for extensionless files, its format. Older versions used `previous.json` for every format. Check the modification time if both files exist. See [How apply works](./how-apply-works.md#backups) and [Files and environment](./files-and-environment.md).
 
+## Palette problems
+
+### `Unsupported legacy palette config at 'theme.presets.palettes'.`
+
+This is an explicit breaking change. Bloom rejects the old palette layout instead of ignoring it or rewriting your config. To migrate:
+
+1. Move the palette objects under `theme.presets.palettes` to top-level `palettes`, or save each palette object as `~/.config/bloom/palettes/<name>.json`.
+2. Remove `theme.presets`.
+3. Shorten mapping paths from `theme.presets.palettes.${theme.palette}.zed.${theme.variant}` to `theme.active.zed.${theme.variant}`, and from `theme.presets.palettes.${theme.palette}.ghostty` to `theme.active.ghostty` or `palettes.${theme.palette}.ghostty`.
+4. Rerun the command.
+
+Palette-aware commands (`peek -t`, filtered `peek`, and `apply`) report this error before touching app files, backups, or saved selections. Bare `bloom peek` still prints the on-disk config, and `bloom edit` still opens the config so you can migrate it by hand. See the [migration example](./configuration.md#migrating-from-themepresetspalettes).
+
+### `The Bloom config defines 'theme.active' ...`
+
+Remove the saved `theme.active` field from `config.json`. It is a computed alias for the selected entry in top-level `palettes` (`palettes.${theme.palette}`), built in memory from `theme.palette` and the combined palette definitions. It is never persisted. Keeping it in the file is rejected so it cannot shadow the computed value.
+
+### `Duplicate palette name '<name>' is defined in both ...`
+
+The same palette name exists in inline `palettes` and in an external palette file, or in two external sources. The error includes both locations, for example `config.json ('palettes.catppuccin')` and `~/.config/bloom/palettes/catppuccin.json`. Rename or remove one definition, then rerun. Nothing is written to app files, backups, or the saved selection while the duplicate exists.
+
+### `Invalid palette file '<path>' ...` or `Cannot read palette file '<path>' ...` / `Cannot read palette directory '<path>' ...`
+
+A `.json` file directly inside `~/.config/bloom/palettes/` is malformed, cannot be read, or is not a usable path. Palette files accept comments and trailing commas like `config.json`, but each must contain one JSON object (not an array, string, number, `null`, or empty file). Fix the syntax or permissions, rename/remove the file, or replace a non-directory path with a directory. A missing `~/.config/bloom/palettes` directory is valid and Bloom does not create it automatically; an unreadable or malformed existing directory is reported instead of being ignored. Fix the file, then rerun the command; palette preparation failures leave app files and backups unchanged.
+
+### `The Bloom config 'palettes' section must be an object ...` / `Palette '<name>' in 'palettes' must be a JSON object.`
+
+Inline `palettes` must be an object mapping nonblank palette names to JSON object definitions. Each palette can contain strings, numbers, booleans, arrays, or nested objects as needed by your mappings; it cannot be `null`, an array, or a scalar. Fix the shape in `config.json`.
+
+### `Active palette '<name>' is not defined in 'palettes'. Defined palettes: ...`
+
+`theme.palette` names a non-empty palette that is not defined in either inline `palettes` or `~/.config/bloom/palettes/*.json`. Fix the selected name, add the missing palette definition, or choose one of the listed palettes. Direct mappings such as `"from": "theme.palette"` do not require the palette to exist and keep working. An empty `theme.palette` is allowed for starter and font-only configs, but a mapping that needs `theme.active` or a palette lookup will fail until you select a defined palette.
+
 ## Mapping and dynamic path problems
 
 ### `Bloom config path '<path>' does not exist.`
@@ -87,7 +124,7 @@ A mapping's `from` path did not resolve to a value. Test the path directly:
 bloom peek -q 'font.face'
 ```
 
-Remember that `bloom peek -q` prints `undefined` for a missing static path, while `bloom apply` treats a missing mapping source as an error. If the path contains placeholders, make sure the referenced keys exist and contain a non-blank string or nonnegative integer.
+Remember that `bloom peek -q` prints `undefined` for a missing static path, while `bloom apply` treats a missing mapping source as an error. If the path contains placeholders, make sure the referenced keys exist and contain a non-blank string or nonnegative integer. For palette mappings, a missing `theme.active...` path usually means no palette is selected; see [Palette problems](#palette-problems) and the errors in [Dynamic paths](./dynamic-paths.md#errors).
 
 ### `Missing reference '<name>' in '<template>'.`
 
@@ -125,7 +162,7 @@ Ghostty values are written as single-line text with no leading or trailing white
 
 ### Invalid JSON, JSONC, or TOML syntax
 
-Bloom stops while staging the petal and leaves the file untouched. Fix the syntax in the destination file (comments and trailing commas are valid in JSONC, but not every JSON-like file accepts them) and run `bloom apply` again.
+Bloom stops while staging the petal and leaves the file untouched. Fix the syntax in the destination file (comments and trailing commas are valid in JSONC, but not every JSON-like file accepts them) and run `bloom apply` again. External palette files use the same JSON-with-comments and trailing-comma policy as the Bloom config.
 
 ## Getting more detail
 

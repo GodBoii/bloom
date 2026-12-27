@@ -19,12 +19,16 @@ config/
   base.json                 Starter config bundled into the binary
 models/
   BloomConfig.ts            Config, petal, mapping, and format types
+  EffectiveConfig.ts        Read-only effective config view with active-palette diagnostics
+  Palette.ts                Palette definitions and loaded palette file types
   Contents/
     FileContent.ts          Abstract base for editable documents
     JsonContent.ts          JSON/JSONC document model
     GhosttyContent.ts       Line-preserving Ghostty document model
     TomlContent.ts          TOML document model
 services/
+  PaletteLoader.ts          Optional external palette file loader
+  PaletteResolver.ts        Builds combined palettes and computed theme.active
   PetalBatch.ts             Stage, commit, and clean up a multi-petal apply
   Editors/
     FileEditor.ts           Abstract base that parses and clones files
@@ -34,10 +38,10 @@ services/
 utils/
   cli.ts                    ASCII banner/menu, color, error reporting
   configPath.ts             ${...} interpolation for config paths
-  file.ts                   ~ expansion, paths, config seeding, editor spawn
+  file.ts                   ~ expansion, paths, config/palette paths, seeding, editor spawn
   ghostty.ts                Ghostty line parser
   validation.ts             Config and petal validation
-tests/                      Bun tests for CLI, paths, Ghostty, JSON editor
+tests/                      Bun tests for CLI, paths, palettes, Ghostty, JSON editor
 ```
 
 ## Command flow
@@ -50,31 +54,33 @@ Every real command creates a `Bloom` instance with `Bloom.create()`:
 
 1. `fh.init()` creates the temp directory and seeds `~/.config/bloom/config.json` from `config/base.json` if missing.
 2. `new JsonEditor().clone(fh.CONFIG_PATH)` reads the config, parses it as JSONC, captures a snapshot, and creates a temporary working copy.
-3. `Bloom` holds the resulting `JsonContent`.
+3. `Bloom` holds the resulting persisted `JsonContent`. Commands that need palette lookups build one separate `EffectiveConfig` view with `new PaletteResolver(...).resolve()`, loading optional `~/.config/bloom/palettes/*.json` files through `new PaletteLoader(...).load()` and combining them with inline `palettes`. The persisted clone is never mutated by palette resolution, so computed `theme.active` and external entries cannot be written back accidentally.
 
 ### `bloom edit`
 
-`Bloom.open(editor)` resolves the editor and spawns it on the original config path, inheriting stdio, then waits for the exit code. No in-memory editing is involved.
+`Bloom.open(editor)` resolves the editor and spawns it on the original config path, inheriting stdio, then waits for the exit code. No in-memory editing is involved. `edit` does not load external palette files, so a broken palette file cannot block access to the main config.
 
 ### `bloom peek`
 
-- `cli/options.ts` defines each peek option with an optional `configPath`.
+- `cli/options.ts` defines each peek option with an optional `configPath`; `--themes`/`-t` now points at `palettes`.
 - `peekPaths()` walks the options in declaration order (`petals`, `themes`, `query`), expanding boolean flags to their config paths and keeping repeated query values in order.
-- `Bloom.peek()` reads each path with `readConfigPath()` (or the full document when no options were given), serializes each result with `JSON.stringify(value, null, 2)`, and optionally colorizes it with `json-colorizer`.
+- With no selections, `Bloom.peek()` prints the parsed on-disk config without loading palette files.
+- With any selection, `Bloom.peek()` builds the effective view once, reads each path with `EffectiveConfig.readPath()`, serializes each result with `JSON.stringify(value, null, 2)`, and optionally colorizes it with `json-colorizer`. Missing active palettes get an explicit diagnostic from the effective view.
 - All paths are resolved before anything is printed. `finally` cleans up the temporary config clone.
 
 ### `bloom apply`
 
 `Bloom.apply(overrides)` is the core flow:
 
-1. Each override is written into the in-memory config clone (`font.face`, `font.size`, `theme.palette`, `theme.variant`).
+1. Each override is written into the original in-memory config clone (`font.face`, `font.size`, `theme.palette`, `theme.variant`).
 2. The `Bloom.config` getter validates the petal list with `isBloomConfig()`. Then `apply()` filters out blank petals with `isBlankPetal()`.
-3. `resolveMappings()` reads every mapping's `from` path with `${...}` support and wraps failures with the petal name and destination. Bloom copies each value with `structuredClone()` so one mapping cannot mutate shared config data.
-4. `PetalBatch.stage()` picks an editor from the petal's `format` or its path extension, resolves `realpath`, clones the target through the editor, applies all mappings in memory, and writes a temporary working file. The `latestByPath` map links a real path to the newest staged working file so petals sharing a target chain their edits.
-5. `PetalBatch.commit()` writes each petal's `previous.<extension>` backup from its captured snapshot and then copies the working file to the destination, in config order.
-6. The batch cleans up its working files in a `finally` block. After a successful batch, Bloom saves any overrides. A separate `finally` block cleans up the config clone.
+3. `effectiveConfig()` loads the optional palette directory with `PaletteLoader` and builds the `EffectiveConfig` view once through `PaletteResolver.resolve()`. The resolver rejects legacy `theme.presets.palettes`, saved `theme.active`, invalid palette shapes, duplicate inline/external names, and malformed or unreadable palette files; it combines inline and external definitions and computes `theme.active` as the in-memory alias for `palettes.${theme.palette}`.
+4. `resolveMappings()` reads every mapping's `from` path against the effective view with `${...}` support and wraps failures with the petal name and destination. Bloom copies each value with `structuredClone()` so one mapping cannot mutate shared config data.
+5. `PetalBatch.stage()` picks an editor from the petal's `format` or its path extension, resolves `realpath`, clones the target through the editor, applies all mappings in memory, and writes a temporary working file. The `latestByPath` map links a real path to the newest staged working file so petals sharing a target chain their edits.
+6. `PetalBatch.commit()` writes each petal's `previous.<extension>` backup from its captured snapshot and then copies the working file to the destination, in config order.
+7. The batch cleans up its working files in a `finally` block. After a successful batch, Bloom saves only the requested overrides from the original config clone. A separate `finally` block cleans up the config clone.
 
-Validation uses a small set of guards in `utils/validation.ts`: a petal is either completely blank or a configured petal with non-blank `name` and `path`, a valid optional `format`, and at least one mapping with non-blank `from` and `to`.
+Validation uses a small set of guards in `utils/validation.ts`: a petal is either completely blank or a configured petal with non-blank `name` and `path`, a valid optional `format`, and at least one mapping with non-blank `from` and `to`. Palette loading, shape validation, and active-palette lookup diagnostics live in `services/PaletteLoader.ts`, `services/PaletteResolver.ts`, and `models/EffectiveConfig.ts`.
 
 ## The content/editor model
 
@@ -83,6 +89,7 @@ Bloom separates **what a file contains** from **how it is read and cloned**:
 - **`FileContent<TData, TPath, TValue>`** (`models/Contents/FileContent.ts`) owns the captured `snapshot` bytes, temporary file path, display name, `read()`, `set()`, `apply()`, `cleanup()`, and `backup()`. Subclasses implement format-specific parsing results, field updates, and serialization while preserving comments and formatting as far as the format allows.
 - **`FileEditor<T>`** (`services/Editors/FileEditor.ts`) implements the shared `clone()` flow: ask the subclass to parse the source into content; only after parsing succeeds, write the exact snapshot bytes to the temporary working file. Concrete editors (`JsonEditor`, `GhosttyEditor`, `TomlEditor`) only implement `parse()`.
 - **`PetalBatch`** owns editor selection and the stage/commit lifecycle.
+- **`PaletteLoader`**, **`PaletteResolver`**, and **`EffectiveConfig`** load optional palette files, validate and combine palette definitions with the persisted config, and expose read-only path lookups with active-palette diagnostics.
 
 Current format-specific behavior:
 
@@ -111,8 +118,10 @@ Bloom uses Bun's built-in test runner:
 bun test
 ```
 
-- `tests/cli.test.ts` spawns `bun index.ts ...` as a subprocess with a temporary `HOME` and `TMPDIR`, so tests never touch your real config or app files. It covers config seeding, editor selection, peek output and ordering, apply staging/commit, placeholders, symlinks, shared destinations, backup paths, format inference, error cases, and help output.
+- `tests/cli.test.ts` spawns `bun index.ts ...` as a subprocess with a temporary `HOME` and `TMPDIR`, so tests never touch your real config or app files. It covers config seeding, editor selection, peek output and ordering, apply staging/commit, placeholders, symlinks, shared destinations, backup paths, format inference, palette sources and variants, failure/recovery behavior, and help output.
 - `tests/configPath.test.ts` exercises `${...}` interpolation: static paths, combined selectors, literal keys, escaping, malformed and recursive placeholders, and invalid selector types.
+- `tests/palettes.test.ts` covers inline palette resolution, empty/absent sections, invalid shapes, selection changes, variants, dotted names, legacy migration errors, and source immutability.
+- `tests/paletteFiles.test.ts` covers optional external palette directories: missing/empty directories, deterministic loading, comment/trailing-comma policy, ignored entries, mixed/duplicate sources, malformed files, and filesystem errors.
 - `tests/ghostty.test.ts` covers the Ghostty line parser and content updates (comments, repeated keys, empty values, line endings).
 - `tests/services/Editors/JsonEditor.test.ts` covers file utilities and `JsonContent`/`JsonEditor` behavior: JSONC comments, nested and array paths, invalid indexes, non-container traversal, snapshot isolation, backups, and cleanup.
 

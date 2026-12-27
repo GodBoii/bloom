@@ -10,13 +10,26 @@ group: Reference
 | What | Where |
 | --- | --- |
 | Bloom config | `~/.config/bloom/config.json` |
+| External palette files (optional) | `~/.config/bloom/palettes/*.json` |
 | Starter template bundled into the binary | `config/base.json` in the repo |
 
 - The config path is fixed relative to your home directory (`os.homedir()`). Bloom does not read a custom config path from an environment variable.
 - The starter template is bundled when the standalone executable is compiled by `./install.sh`, so the binary works without the repo present.
 - `bloom edit`, `bloom peek`, and `bloom apply` seed a missing config from the template using exclusive creation, so an existing config is never overwritten and concurrent first runs do not clobber each other.
 - `bloom --help`, `bloom --version`, and bare `bloom` do not create the config.
-- Overrides passed to `bloom apply` are written back to this file only after every petal succeeds. Those writes preserve unrelated formatting.
+- Overrides passed to `bloom apply` are written back to this file only after every petal succeeds. Those writes preserve unrelated formatting and persist only the requested fields — never the computed `theme.active` value or external palette entries.
+
+## Palette files
+
+Palette definitions can stay inline under `palettes` in `config.json`, live in `~/.config/bloom/palettes/`, or mix both sources.
+
+- The palette directory is optional. A missing or empty directory is valid, and Bloom never creates it just to read palettes.
+- Bloom reads only direct `.json` files, sorted by filename. Non-JSON files and subdirectories are ignored.
+- The filename stem is the literal palette key: `catppuccin.json` supplies `catppuccin`, and `night.v2.json` supplies `night.v2`.
+- Each file must contain one JSON object (the palette definition). Comments and trailing commas are accepted with the same policy as `config.json`.
+- Palette files are read-only to Bloom. Bloom never rewrites them and never copies their entries into `config.json`.
+- Duplicate names across inline and external sources are rejected with both locations. Malformed files, non-object values, and unreadable files or directories are reported by path.
+- `bloom peek` with no options prints the on-disk config without loading palette files. Filtered `peek`, `peek -t`, and `apply` load the optional directory and build the combined palette view in memory; `bloom edit` does not load it, so a broken palette file cannot block editing the main config.
 
 ## Temporary files and backups
 
@@ -49,7 +62,7 @@ The installer (`./install.sh`) compiles `dist/bloom` with Bun and copies it to `
 | `NO_COLOR` | Banner and `bloom peek` | A nonempty value disables highlighting. |
 | `TERM` | Banner and `bloom peek` | A value of `dumb` disables colors. |
 | `FORCE_COLOR` | Bun runtime | Can force ANSI color support when output is not a TTY (as used in tests). |
-| `HOME` | Config path, `~` expansion | Determines the home directory used to locate `~/.config/bloom/config.json` and expand leading `~` in petal paths. |
+| `HOME` | Config and palette paths, `~` expansion | Determines the home directory used to locate `~/.config/bloom/config.json`, `~/.config/bloom/palettes/`, and leading `~` in petal paths. |
 | `TMPDIR` / platform temp | Temp files and backups | Determines where the system temp directory resolves on Unix-like systems. |
 | `BUN_INSTALL` | `install.sh` | Changes where the compiled binary is installed. |
 

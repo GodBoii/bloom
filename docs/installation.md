@@ -56,4 +56,4 @@ Run the update from the Bloom source directory you cloned earlier.
 git pull --ff-only && ./install.sh
 ```
 
-The installer replaces the executable and leaves your existing config in place.
+The installer replaces the executable and leaves your existing config in place. Bloom never migrates your config automatically: if it still uses the older `theme.presets.palettes` layout, move those definitions to `palettes` or `~/.config/bloom/palettes/` and update mappings to `theme.active` as described in [Configuration](./configuration.md#migrating-from-themepresetspalettes).
