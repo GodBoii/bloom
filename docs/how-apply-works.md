@@ -9,7 +9,7 @@ group: Guides
 
 ## Step by step
 
-1. **Load the config.** Bloom seeds `~/.config/bloom/config.json` if it is missing, parses it as JSONC, and validates the petal list. A blank starter petal is skipped; a partially filled one stops the run.
+1. **Load the config.** Bloom seeds `~/.config/bloom/config.json` if it is missing, parses it, and validates the petal list. A blank starter petal is skipped; a partially filled one stops the run.
 2. **Apply command-line overrides.** Values from `-f`, `-s`, `-t`, and `-v` are written into an in-memory clone of the config first. They are not saved to disk yet.
 3. **Resolve every mapping.** For each configured petal in config order, Bloom reads each `from` path (expanding `${...}` placeholders as described in [Dynamic paths](./dynamic-paths.md)) and clones the value. A missing source path or interpolation error stops the run before any app file or backup changes.
 4. **Stage every petal.** For each petal, Bloom:

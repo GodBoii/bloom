@@ -15,11 +15,10 @@ This page collects every path and environment variable that affects Bloom at run
 | Starter template bundled into the binary | `config/base.json` in the repo |
 
 - The config path is fixed relative to your home directory (`os.homedir()`). Bloom does not read a custom config path from an environment variable.
-- The file is parsed as JSONC, so comments and trailing commas are allowed.
 - The starter template is bundled when the standalone executable is compiled from source or for a release, so the binary works without the repo present.
 - `bloom edit`, `bloom peek`, and `bloom apply` seed a missing config from the template using exclusive creation, so an existing config is never overwritten and concurrent first runs do not clobber each other.
 - `bloom --help`, `bloom --version`, and bare `bloom` do not create the config.
-- Overrides passed to `bloom apply` are written back to this file only after every petal succeeds. Those writes preserve comments and unrelated formatting.
+- Overrides passed to `bloom apply` are written back to this file only after every petal succeeds. Those writes preserve unrelated formatting.
 
 ## Temporary files and backups
 

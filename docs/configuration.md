@@ -7,8 +7,6 @@ group: Getting started
 
 Bloom reads everything from `~/.config/bloom/config.json`. Run `bloom edit` to open it — Bloom uses `-e`, then `$VISUAL`, then `$EDITOR`. If the file is missing, Bloom creates it from the bundled starter config.
 
-The file is parsed as JSONC, so comments (`//`, `/* */`) and trailing commas are allowed.
-
 ## Starter config
 
 ```json

@@ -51,7 +51,7 @@ Prints the parsed config, or selected parts of it, as pretty-printed JSON. `peek
 
 | Option | What it prints |
 | --- | --- |
-| *(none)* | The entire parsed config, with comments removed because output is JSON. |
+| *(none)* | The entire config as JSON. |
 | `-p`, `--petals` | The `petals` array, including the mappings for each petal. |
 | `-t`, `--themes` | The `theme.presets.palettes` object — the defined theme presets. |
 | `-q <path>`, `--query <path>` | The value at a config path. May be repeated. Supports dot paths, array indexes like `petals[0].name`, and `${...}` placeholders. |
