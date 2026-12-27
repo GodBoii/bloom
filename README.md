@@ -1,7 +1,16 @@
 ![](bloom.png)
+
 # 🌸 Bloom
 
 Bloom keeps your preferences in one place. Each linked app is a **petal**: a config file with mappings that tell Bloom which settings to update.
+
+## Demo
+
+https://github.com/user-attachments/assets/45aedaeb-dd98-4d0e-8844-9c5e9ce7e4bc
+
+> [!Warning]
+> The delay between the command run and terminal update happens because I have to run a manual keybind to reload my config.
+> It is ghostty's default behavior
 
 ## Install
 
