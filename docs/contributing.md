@@ -1,69 +1,76 @@
 ---
 title: Contributing
-description: "Bloom is small, readable TypeScript — and there is plenty of room to help it grow. Here is how to get involved."
+description: "Report bugs, suggest formats, run the tests, or contribute code and documentation."
 order: 10
 group: Community
 ---
 
-Bloom is a small, readable TypeScript project built on Bun, and contributions of every size are welcome — code, docs, bug reports, or a fresh idea.
-
-I'm looking for people to help me extend the app. New formats, new editors, and anything that makes Bloom nicer to use are all fair game.
-
 ## Good places to help
 
-- **Add a format or an editor.** Bloom knows JSON, Ghostty, and TOML today. YAML, INI, or another editor's config would make plenty of petals bloom.
-- **Build a roadmap item.** A JSON Schema for config autocomplete, a `bloom set` command, and system font/theme discovery are all on the list below.
-- **Improve CLI feedback.** Clearer progress output and nicer visuals when commands run are still open.
-- **Report bugs and rough edges.** Open an issue with what you expected and what happened instead, plus your OS and Bloom version (`bloom --version`).
-- **Fix docs and examples.** If something here was confusing, a small docs pull request is a real contribution.
+- **Report a bug.** [Open an issue](https://github.com/proudhAteR/bloom/issues) with your OS, `bloom --version`, steps to reproduce, and the expected and actual results. Remove personal data and secrets from any examples.
+- **Suggest a format.** Tell us which app you use, what its config looks like, and which settings you want to change.
+- **Improve a guide.** The website reads Markdown from [the CLI repo’s docs folder](https://github.com/proudhAteR/bloom/tree/main/docs). Edit the source there and use relative links between pages.
+- **Contribute code.** See [Architecture](./architecture.md#adding-a-format-or-editor) for a walkthrough of a new editor.
 
 ## Development setup
 
-Clone the repo and install dependencies with Bun:
+Install Git and [Bun](https://bun.com), then clone the repository and install its dependencies.
 
 ```sh
-git clone https://github.com/proudhAteR/bloom.git
+git clone --branch dev https://github.com/proudhAteR/bloom.git
 cd bloom
 bun install
 ```
 
-Run the test suite:
+Run the test suite from the repository root.
 
 ```sh
 bun test
 ```
 
-Try the CLI straight from source without installing it:
+Run the CLI from source without installing a binary. The `peek` command uses your normal Bloom config and creates it if missing.
 
 ```sh
 bun run index.ts --help
 bun run index.ts peek -q 'font.face'
 ```
 
-The CLI requires no build step while developing — Bun runs the TypeScript directly. `./install.sh` is only needed when you want a standalone binary. Tests are split between the CLI, config path interpolation, Ghostty parsing, and the JSON editor; see [Architecture](./architecture.md) for a tour of the codebase.
+The CLI requires no build step while developing — Bun runs the TypeScript directly. `./install.sh` is only needed when you want a standalone binary. Tests are split between the CLI, config path interpolation, palette and petal resolution and files, Ghostty parsing, and the JSON editor; see [Architecture](./architecture.md) for a tour of the codebase.
 
-## What's next
+## What’s next
 
-The README keeps a short roadmap:
-
-- [ ] Add a JSON Schema for autocomplete in Bloom config. Link it via `$schema`, suggest registered petal formats, and retain runtime validation.
-- [ ] Add `bloom set <path> <value>` to save a single value in Bloom's config without applying it to any petals.
-- [ ] Retrieve themes and fonts available on a system and give autocomplete when filling the config file.
-- [ ] Better feedback and visuals when commands run.
-- [x] Create a small landing page and documentation (you are reading it).
-
-The README also mentions that a Rust rewrite is something the author wants to explore as a personal learning project; it is not part of the current JavaScript/TypeScript roadmap.
+See the [project roadmap](https://github.com/proudhAteR/bloom#whats-next) for ideas such as config autocomplete and clearer command feedback. Check open issues before starting a larger change.
 
 ## Opening a pull request
 
-1. Fork the repo and create a branch for your change.
+1. Create a topic branch from the latest `dev`. If you use a fork, make sure it includes the upstream `dev` branch.
 2. Keep the change focused — one feature or fix per pull request.
 3. Run `bun test`, and add tests when you touch behavior.
-4. Describe what changed and why in the pull request.
+4. Choose **`proudhAteR/bloom:dev`** as the base of your pull request. Describe what changed and why. If you selected `main` by mistake, edit the base branch to `dev` and recheck the diff.
 
 For a new format or editor, the [Architecture guide](./architecture.md#adding-a-format-or-editor) lists the files to add and wire up.
 
 Not sure where to start? Open an [issue](https://github.com/proudhAteR/bloom/issues) and say hi — I'd love to hear what you want Bloom to do next.
+
+## Releasing to main
+
+Only a release PR from this repository’s `dev` branch may target `main`. Include the version, changes, tested commit and validation results. Send fixes through `dev`, including urgent ones.
+
+**Only the repository owner or a repository administrator may manually merge a release PR.** Agents may prepare the version bump and open the PR. They must stop there. Never use auto-merge or a merge queue for releases.
+
+To prepare a release with Codex, ask `$bloom-release` to prepare a version bump. Review and merge the bump PR into `dev`, then ask the skill to resume and open the release PR. You can also follow these steps manually.
+
+Before merging, verify the latest `dev` commit matches the reviewed release and all required checks passed. Use a merge commit to preserve the shared history of the two branches.
+
+### Automatic release publication
+
+Set `package.json` to a higher semantic version than the one on `main`. For example, `0.1.0-alpha.2` follows `0.1.0-alpha.1`. The release PR check rejects an existing tag or a version that only changes build metadata.
+
+After the human merge, GitHub Actions validates the new `main` commit again. If validation passes, it creates a lightweight `v<version>` tag at that commit and publishes a GitHub Release with generated notes. Versions with a prerelease suffix such as `-alpha.2` are marked as prereleases. Label contributions with `enhancement`, `bug` or `documentation` to group the notes.
+
+### Recovering a failed release
+
+Check the failed step in [Actions](https://github.com/proudhAteR/bloom/actions/workflows/ci.yml). If the commit is still the tip of `main`, rerun the failed job after resolving any temporary error. It can reuse a tag pointing directly to that commit and leaves an existing release unchanged. If the tag points elsewhere or `main` has advanced, stop and inspect the history. Prepare a new version through `dev` when needed. Never move an existing release tag.
 
 ## License
 

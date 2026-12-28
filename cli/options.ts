@@ -21,8 +21,8 @@ export const peek = {
     themes: {
         alias: "t",
         type: "boolean",
-        configPath: "theme.presets.palettes",
-        describe: "Print all the defined theme presets"
+        configPath: "palettes",
+        describe: "Print all defined palettes"
     },
     query: {
         alias: "q",
@@ -35,6 +35,7 @@ export const apply = {
     font: {
         alias: "f",
         type: "string",
+        requiresArg: true,
         configPath: "font.face",
         describe: "Override font.face and save it after all petals update",
     },
@@ -48,13 +49,13 @@ export const apply = {
         alias: "t",
         type: "string",
         configPath: "theme.palette",
-        describe: "Apply a given theme using one of the defined theme presets"
+        describe: "Override theme.palette with a defined palette name and apply"
     },
     variant: {
         alias: "v",
         type: "string",
         configPath: "theme.variant",
-        describe: "Apply a given variant for the applied theme"
+        describe: "Override theme.variant for the active palette and apply"
     }
 } as const satisfies Record<string, Options & { configPath: string }>;
 
@@ -81,8 +82,14 @@ export function peekPaths(options: PeekOptions): string[] {
         .filter((path): path is string => typeof path === "string");
 }
 
-/** Only declared overrides reach Bloom.apply, which skips undefined values. */
+/** Yargs groups repeated flags into arrays, but each apply override is a scalar. */
 export function override(options: InferredOptionTypes<typeof apply>) {
     const names = Object.keys(apply) as (keyof typeof apply)[];
-    return Object.fromEntries(names.map(name => [apply[name].configPath, options[name]]));
+    return Object.fromEntries(names.map(name => {
+        const value = options[name];
+        if (Array.isArray(value)) {
+            throw new Error(`Pass --${name} (-${apply[name].alias}) only once.`);
+        }
+        return [apply[name].configPath, value];
+    }));
 }
