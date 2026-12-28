@@ -1,5 +1,3 @@
-![](bloom.png)
-
 # 🌸 Bloom
 
 > [!WARNING]
@@ -9,17 +7,17 @@ Bloom keeps your preferences in one place. Each linked app is a **petal**: a con
 
 Keep everything in one `config.json` or split palettes and petals into `~/.config/bloom/palettes/*.json` and `~/.config/bloom/petals/*.json`; the two styles can be mixed. In a mapping’s `from` path, `active_palette` is a petal-scoped macro for the selected palette’s value for that petal. See [Configuration](./docs/configuration.md).
 
-## Demo
+[![Bloom running in Ghostty beside the Bloom source code in Zed](./media/bloom-demo-poster.webp)][demo]
 
-https://github.com/user-attachments/assets/45aedaeb-dd98-4d0e-8844-9c5e9ce7e4bc
+To see Bloom in full action click [here][demo] :3
 
-> [!Warning]
-> The delay between the command run and terminal update happens because I have to run a manual keybind to reload my config.
-> It is ghostty's default behavior
+[demo]: https://cdn.jsdelivr.net/gh/proudhAteR/bloom@02764c1d7d12dff316b0d0517e7c2e1746ec3206/media/bloom-demo.mp4
 
 ## Install
 
-With Git and [Bun](https://bun.com) installed, clone the `main` branch and run `./install.sh` from the project directory. The script installs dependencies and builds Bloom locally.
+Install Bloom from the [Homebrew tap](./docs/installation.md#homebrew) on macOS or Linux.
+
+To build from source with Git and [Bun](https://bun.com) installed, clone the `main` branch and run `./install.sh` from the project directory. The script installs dependencies and builds Bloom locally.
 
 [Installation commands and updates](./docs/installation.md#install)
 
