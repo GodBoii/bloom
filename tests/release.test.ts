@@ -18,13 +18,21 @@ test("reject invalid versions, downgrades and metadata-only changes", () => {
 });
 
 // Run the actual workflow shell with a local stand-in for every GitHub call.
-const workflow = Bun.YAML.parse(await Bun.file(".github/workflows/ci.yml").text()) as {
-    jobs: { release: { steps: { run: string }[] } };
+const workflow = Bun.YAML.parse(await Bun.file(".github/workflows/release.yml").text()) as {
+    jobs: { release: { steps: { id?: string; run: string }[] } };
 };
-const publish = workflow.jobs.release.steps[0]!.run;
+const publish = workflow.jobs.release.steps.find(step => step.id === "publish")!.run;
 
-function simulateRelease(head: string, tagSha: string, published = false) {
+function simulateRelease(head: string, tagSha: string, state = "missing") {
     const mock = `
+        set -e
+        if ! command -v sha256sum >/dev/null; then sha256sum() { shasum -a 256 "$@"; }; fi
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cd "$work"
+        for file in bloom-{darwin,linux}-{arm64,x64}.tar.gz; do echo "$file" > "$file"; done
+        sha256sum bloom-*.tar.gz > checksums.txt
+        if [[ "$STATE" == corrupt ]]; then echo damaged > bloom-linux-arm64.tar.gz; fi
         gh() {
             case "$1 $2" in
                 "api repos/test/bloom/git/ref/heads/main") echo "$HEAD_SHA" ;;
@@ -35,7 +43,9 @@ function simulateRelease(head: string, tagSha: string, published = false) {
                         echo '[]'
                     fi ;;
                 "api --method") echo "$*" ;;
-                "release view") [[ "$PUBLISHED" == true ]] ;;
+                "release view")
+                    [[ "$STATE" == published || "$STATE" == draft ]] || return 1
+                    if [[ "$STATE" == draft ]]; then echo true; else echo false; fi ;;
                 "release create") echo "$*" ;;
                 *) exit 2 ;;
             esac
@@ -45,7 +55,7 @@ function simulateRelease(head: string, tagSha: string, published = false) {
         env: {
             PATH: process.env.PATH, GH_REPO: "test/bloom", GITHUB_SHA: "tested",
             TAG: "v1.0.0", PRERELEASE: "false", HEAD_SHA: head, TAG_SHA: tagSha,
-            PUBLISHED: String(published),
+            STATE: state,
         },
     });
     return { code: result.exitCode, output: result.stdout.toString() };
@@ -56,11 +66,14 @@ test("publish only the tested commit and resume after a partial release", () => 
     expect(first.code).toBe(0);
     expect(first.output).toContain("ref=refs/tags/v1.0.0 -f sha=tested");
     expect(first.output).toContain("release create v1.0.0 --verify-tag --target tested");
+    expect(first.output).toContain(
+        "bloom-darwin-arm64.tar.gz bloom-darwin-x64.tar.gz bloom-linux-arm64.tar.gz bloom-linux-x64.tar.gz checksums.txt"
+    );
     const retry = simulateRelease("tested", "tested");
     expect(retry.code).toBe(0);
     expect(retry.output).not.toContain("POST");
     expect(retry.output).toContain("release create");
-    const done = simulateRelease("tested", "tested", true);
+    const done = simulateRelease("tested", "tested", "published");
     expect(done.code).toBe(0);
     expect(done.output).not.toMatch(/POST|release create/);
 });
@@ -69,5 +82,63 @@ test("never publish a stale commit or replace a conflicting tag", () => {
     for (const result of [simulateRelease("newer", ""), simulateRelease("tested", "other")]) {
         expect(result.code).toBe(1);
         expect(result.output).not.toMatch(/POST|release create/);
+    }
+});
+
+test("stop before tagging damaged assets and leave partial drafts for review", () => {
+    for (const result of [simulateRelease("tested", "", "corrupt"), simulateRelease("tested", "tested", "draft")]) {
+        expect(result.code).not.toBe(0);
+        expect(result.output).not.toMatch(/POST|release create/);
+    }
+});
+
+const ci = Bun.YAML.parse(await Bun.file(".github/workflows/ci.yml").text()) as {
+    jobs: {
+        checks: { steps: { id?: string; run: string }[] };
+        validate: { steps: { run: string }[] };
+    };
+};
+
+test("build archives for main and packaging changes, skip routine development", () => {
+    const plan = ci.jobs.checks.steps.find(step => step.id === "plan")!.run;
+    for (const [ref, base, changed, expected] of [
+        ["refs/heads/dev", "", "0", "false"],
+        ["refs/pull/1/merge", "dev", "0", "false"],
+        ["refs/pull/1/merge", "dev", "1", "true"],
+        ["refs/pull/1/merge", "main", "0", "true"],
+        ["refs/heads/main", "", "0", "true"],
+    ] as const) {
+        const result = Bun.spawnSync(["bash", "-ec", `
+            git() { return "$CHANGED"; }
+            GITHUB_OUTPUT=$(mktemp)
+            trap 'rm -f "$GITHUB_OUTPUT"' EXIT
+            ${plan}
+            cat "$GITHUB_OUTPUT"
+        `], {
+            env: {
+                PATH: process.env.PATH, GITHUB_REF: ref, GITHUB_BASE_REF: base,
+                CHANGED: changed,
+            },
+        });
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout.toString()).toContain("package=" + expected);
+    }
+});
+
+test("the required check fails closed when tests or requested binaries are missing", () => {
+    const gate = ci.jobs.validate.steps[0]!.run;
+    for (const [CHECKS, PACKAGE, BUILD, ASSETS, passes] of [
+        ["success", "false", "skipped", "", true],
+        ["success", "true", "success", "123", true],
+        ["failure", "false", "skipped", "", false],
+        ["success", "true", "failure", "", false],
+        ["success", "true", "skipped", "", false],
+        ["success", "true", "success", "", false],
+        ["success", "", "skipped", "", false],
+    ] as const) {
+        const result = Bun.spawnSync(["bash", "-ec", gate], {
+            env: { PATH: process.env.PATH, CHECKS, PACKAGE, BUILD, ASSETS },
+        });
+        expect(result.exitCode === 0).toBe(passes);
     }
 });
