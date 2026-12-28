@@ -1,11 +1,28 @@
 ---
 title: Installation
-description: "Build Bloom from source on macOS or Linux, verify the installation, and open your config."
+description: "Install Bloom with Homebrew or from source on macOS or Linux, verify the installation, and open your config."
 order: 2
 group: Getting started
 ---
 
 ## Install
+
+### Homebrew
+
+The [Bloom tap](https://github.com/proudhAteR/homebrew-tap) provides Bloom on macOS and Linux. Use the full formula name to avoid an unrelated cask. Review the [formula](https://github.com/proudhAteR/homebrew-tap/blob/main/Formula/bloom.rb) before trusting it. Skip the second command if your Homebrew version predates `brew trust`.
+
+```sh
+brew tap proudhater/tap
+brew trust --formula proudhater/tap/bloom
+brew install proudhater/tap/bloom
+bloom --version
+```
+
+Run `brew info proudhater/tap/bloom` to see which version the tap offers. Homebrew handles any build dependencies automatically.
+
+If you previously installed from source, run `type -a bloom` to check for an older copy earlier in your PATH.
+
+### From source
 
 Install Git and [Bun](https://bun.com) first. In a terminal, switch to the directory where you want to keep the Bloom source code and run the following commands.
 
@@ -48,9 +65,22 @@ If you haven’t set `VISUAL` or `EDITOR`, specify an installed editor, such as 
 
 The first time you run `edit`, `peek`, or `apply`, Bloom creates a missing config from its bundled template. The starter petal is blank, so applying it won’t update any apps. [Link an app](./configuration.md#petals) inline in `config.json` or in a file under `~/.config/bloom/petals/` before your first apply.
 
+## Uninstalling with Homebrew
+
+```sh
+brew uninstall proudhater/tap/bloom
+```
+
 ## Updating
 
-Run the update from the Bloom source directory you cloned earlier.
+For Homebrew installations, run the following commands.
+
+```sh
+brew update
+brew upgrade proudhater/tap/bloom
+```
+
+For source installations, run the update from the Bloom source directory you cloned earlier.
 
 ```sh
 git pull --ff-only && ./install.sh
