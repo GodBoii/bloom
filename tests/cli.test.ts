@@ -184,6 +184,29 @@ describe("Bloom CLI", () => {
         expect(result.stdout.trim()).toBe(configPath);
     });
 
+    test("edit opens a malformed main config for repair without changing its bytes", async () => {
+        const malformed = "// unfinished edit\n{ bad\n";
+        await Bun.write(configPath, malformed);
+
+        const edit = await runCli(["edit", "-e", "echo"]);
+        expect(edit.exitCode).toBe(0);
+        expect(edit.stdout.trim()).toBe(configPath);
+        expect(edit.stderr).toBe("");
+        expect(await Bun.file(configPath).text()).toBe(malformed);
+
+        await expectNoWorkingCopies();
+    });
+
+    test.each(["peek", "apply"])("%s still rejects a malformed main config", async command => {
+        const malformed = "{ bad\n";
+        await Bun.write(configPath, malformed);
+        const result = await runCli([command]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("Failed to parse JSONC");
+        expect(await Bun.file(configPath).text()).toBe(malformed);
+        await expectNoWorkingCopies();
+    });
+
     test("bare peek prints the complete config without editing the source", async () => {
         const config = { font: { face: "SF Mono", size: 13 }, petals: [], enabled: false };
         const source = `// Keep this comment\n${JSON.stringify(config)}\n`;

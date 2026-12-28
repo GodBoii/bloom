@@ -16,10 +16,7 @@ export const cli = yargs(argv)
         "edit",
         "Open Bloom’s config in your editor",
         opt.edit,
-        ({ editor }) => run(async () => {
-            const app = await Bloom.create();
-            await app.open(editor);
-        })
+        ({ editor }) => run(() => Bloom.edit(editor))
     )
     .command(
         "peek",

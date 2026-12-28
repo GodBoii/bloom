@@ -22,6 +22,12 @@ import { isBlankPetal, isBloomConfig, isConfiguredPetal, isPetalList } from "./u
 export class Bloom {
     private constructor(private readonly _config: JsonContent) { }
 
+    /** Open the original config for repair without having to parse or clone it. */
+    public static async edit(editor: string | undefined): Promise<void> {
+        await fh.init();
+        await fh.open(editor);
+    }
+
     /**
      * Creates a Bloom instance from the configured JSON file.
      *
