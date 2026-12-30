@@ -10,7 +10,8 @@ test("only documentation changes pushed to main trigger the website", () => {
 });
 
 const hook = "https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/test-only";
-const build = { branch: "main", worker: "bloom-website", build_uuid: "test-build" };
+const build = { build_uuid: "11eaf86b-8a22-4b8b-8ac5-7206129f29e7", status: "running", already_exists: false };
+const targetedBuild = { branch: "main", worker: "bloom-website", build_uuid: build.build_uuid };
 
 function request(result: object, url = hook, success = true) {
     const mock = `
@@ -25,11 +26,13 @@ function request(result: object, url = hook, success = true) {
     });
 }
 
-test("request a website build without logging the secret", () => {
-    const run = request(build);
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout.toString()).toContain(build.build_uuid);
-    expect(run.stdout.toString() + run.stderr.toString()).not.toContain(hook);
+test("accept Cloudflare build IDs with or without target metadata", () => {
+    for (const result of [build, { ...build, already_exists: true }, targetedBuild]) {
+        const run = request(result);
+        expect(run.exitCode).toBe(0);
+        expect(run.stdout.toString()).toContain(build.build_uuid);
+        expect(run.stdout.toString() + run.stderr.toString()).not.toContain(hook);
+    }
 });
 
 test("reject missing hooks before sending and fail on unexpected responses", () => {
@@ -38,8 +41,15 @@ test("reject missing hooks before sending and fail on unexpected responses", () 
         expect(run.exitCode).not.toBe(0);
         expect(run.stderr.toString()).not.toContain("called");
     }
-    for (const result of [{}, { ...build, branch: "dev" }, { ...build, worker: "other" }]) {
-        expect(request(result).exitCode).not.toBe(0);
+    for (const result of [
+        {}, { ...build, build_uuid: "" }, { ...build, build_uuid: 1 },
+        { ...build, branch: "dev" }, { ...build, worker: "other" },
+        { ...targetedBuild, branch: "dev" }, { ...targetedBuild, worker: "other" },
+    ]) {
+        const run = request(result);
+        expect(run.exitCode).not.toBe(0);
+        expect(run.stderr.toString()).toContain("::error::");
+        expect(run.stdout.toString() + run.stderr.toString()).not.toContain(hook);
     }
     expect(request(build, hook, false).exitCode).not.toBe(0);
 });

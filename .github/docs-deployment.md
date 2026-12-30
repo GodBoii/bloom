@@ -10,4 +10,6 @@ Astro builds static pages from the Markdown in Bloom’s `main` branch. When a p
 
 ## Verification and recovery
 
-The workflow checks that Cloudflare accepted a build for the expected Worker and branch. Check the returned build ID in Cloudflare’s build history for deployment status. If the request failed, correct the hook configuration and rerun the failed job. If the build failed, inspect the website build logs. For a manual redeploy, run `bun run deploy` in the website repository.
+The workflow requires a successful response with a build ID. The [Cloudflare API](https://developers.cloudflare.com/api/builds/deploy-hooks/methods/trigger/) can omit the Worker and branch, so verify the target when configuring the hook. If the response includes either field, the workflow checks it against the expected target.
+
+Check Cloudflare’s build history before retrying a failed request. A build may have started even if GitHub could not confirm it. Use the build ID or request time to find the logs. If the build failed, reproduce it in the website repository with `BLOOM_DOCS_DIR=github bun run check`. For a manual redeploy, run `bun run deploy` in the website repository.
