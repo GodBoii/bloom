@@ -21,6 +21,14 @@ jobs:
             echo "::error::Configure BLOOM_DOCS_DEPLOY_HOOK as described in .github/docs-deployment.md."
             exit 1
           fi
-          curl --fail --silent --show-error --max-time 30 --request POST "$HOOK" |
-            jq -er 'select(.success == true and .result.branch == "main" and .result.worker == "bloom-website")
-              | .result.build_uuid | strings | select(length > 0) | "Cloudflare accepted website build \(.)"'
+          # Cloudflare's build receipt can omit the target configured on the hook.
+          if ! curl --fail --silent --show-error --max-time 30 --request POST "$HOOK" |
+            jq -er '
+              select(.success == true) | .result | objects
+              | select((has("branch") | not) or .branch == "main")
+              | select((has("worker") | not) or .worker == "bloom-website")
+              | .build_uuid | strings | select(length > 0)
+              | "Cloudflare accepted website build \(.)"'; then
+            echo "::error::Could not confirm the website build. Check the deploy hook and Cloudflare build history before retrying." >&2
+            exit 1
+          fi
