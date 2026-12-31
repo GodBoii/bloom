@@ -1,16 +1,45 @@
 import { describe, expect, test } from "bun:test";
 import { JsonContent, type JsonObject, type JsonValue } from "../models/Contents/JsonContent";
-import { PaletteResolver } from "../services/PaletteResolver";
+import { EffectiveConfigResolver } from "../services/EffectiveConfigResolver";
+import { PaletteResolver } from "../services/Palettes/PaletteResolver";
 
 function config(data: JsonValue) {
     return new JsonContent("config", data, new ArrayBuffer(0));
 }
 
 function resolve(data: JsonValue) {
-    return new PaletteResolver(config(data)).resolve();
+    return new EffectiveConfigResolver(config(data)).resolve();
 }
 
 describe("inline palette resolution", () => {
+    test("exposes the selected palette through the parent and placeholder reads", () => {
+        const palette = { variant: "italic", zed: ["Night", "Dusk"] };
+        const effective = resolve({
+            theme: { palette: "night" },
+            palettes: { night: palette },
+            variants: { italic: "Night Italic" },
+        });
+
+        expect(effective.read("theme")).toEqual({ palette: "night", active: palette });
+        expect(effective.read("variants.${theme.active.variant}")).toBe("Night Italic");
+        expect(effective.read("active_palette[1]", "zed")).toBe("Dusk");
+        expect(effective.read("active_palette[1]")).toBeUndefined();
+    });
+
+    test("only dependent reads report an unavailable palette", () => {
+        const effective = resolve({
+            theme: { palette: "missing", activeLabel: "unchanged" },
+            palettes: { night: {}, dawn: {} },
+            font: { face: "Mono" },
+        });
+
+        expect(effective.read("theme.activeLabel")).toBe("unchanged");
+        expect(effective.read("font.face")).toBe("Mono");
+        expect(effective.read("active_palette")).toBeUndefined();
+        expect(() => effective.read("active_palette", "zed")).toThrow("Defined palettes: dawn, night.");
+        expect(() => effective.read("other.${absent}")).toThrow("Missing reference 'absent'");
+    });
+
     test("resolves inline palettes for active and palettes lookups", () => {
         const palettes = {
             catppuccin: {
@@ -37,16 +66,16 @@ describe("inline palette resolution", () => {
         };
         const effective = resolve(source);
 
-        expect(effective.readPath("palettes")).toEqual(palettes);
-        expect(effective.readPath("theme.active")).toEqual(palettes.catppuccin);
-        expect(effective.readPath("theme.active.zed.${theme.variant}")).toBe(
+        expect(effective.read("palettes")).toEqual(palettes);
+        expect(effective.read("theme.active")).toEqual(palettes.catppuccin);
+        expect(effective.read("theme.active.zed.${theme.variant}")).toBe(
             "Catppuccin Mocha",
         );
-        expect(effective.readPath("palettes.${theme.palette}.ghostty")).toBe(
+        expect(effective.read("palettes.${theme.palette}.ghostty")).toBe(
             "Catppuccin Mocha",
         );
-        expect(effective.readPath("${selector}")).toEqual({ "literal.key": "untouched" });
-        expect(effective.readPath("theme.palette")).toBe("catppuccin");
+        expect(effective.read("${selector}")).toEqual({ "literal.key": "untouched" });
+        expect(effective.read("theme.palette")).toBe("catppuccin");
     });
 
     test("resolves the petal-scoped active_palette macro from a petal name", () => {
@@ -60,53 +89,53 @@ describe("inline palette resolution", () => {
             },
         });
 
-        expect(effective.readPath("active_palette", "ghostty")).toBe("Catppuccin Mocha");
-        expect(effective.readPath("active_palette.${theme.variant}", "zed")).toBe(
+        expect(effective.read("active_palette", "ghostty")).toBe("Catppuccin Mocha");
+        expect(effective.read("active_palette.${theme.variant}", "zed")).toBe(
             "Catppuccin Mocha Italic",
         );
-        expect(effective.readPath("active_palette")).toBeUndefined();
-        expect(effective.readPath("active_palette.ghostty")).toBeUndefined();
-        expect(effective.readPath("active_palette", "starship")).toBeUndefined();
+        expect(effective.read("active_palette")).toBeUndefined();
+        expect(effective.read("active_palette.ghostty")).toBeUndefined();
+        expect(effective.read("active_palette", "starship")).toBeUndefined();
 
         const literal = resolve({
             theme: { palette: "catppuccin" },
             palettes: { catppuccin: { "night.v2": "Literal key" } },
         });
-        expect(literal.readPath("active_palette", "night.v2")).toBe("Literal key");
+        expect(literal.read("active_palette", "night.v2")).toBe("Literal key");
     });
 
     test("allows absent and empty palette sections without an active value", () => {
         const absent = resolve({ petals: [] });
-        expect(absent.readPath("palettes")).toEqual({});
-        expect(absent.readPath("theme.palette")).toBeUndefined();
-        expect(absent.readPath("theme.active")).toBeUndefined();
-        expect(absent.readPath("theme.active.ghostty")).toBeUndefined();
+        expect(absent.read("palettes")).toEqual({});
+        expect(absent.read("theme.palette")).toBeUndefined();
+        expect(absent.read("theme.active")).toBeUndefined();
+        expect(absent.read("theme.active.ghostty")).toBeUndefined();
 
         const empty = resolve({
             theme: { palette: "", variant: "" },
             palettes: {},
             petals: [],
         });
-        expect(empty.readPath("palettes")).toEqual({});
-        expect(empty.readPath("theme.active")).toBeUndefined();
-        expect(empty.readPath("theme.palette")).toBe("");
-        expect(empty.readPath("theme.active.ghostty")).toBeUndefined();
-        expect(() => empty.readPath("palettes.${theme.palette}.ghostty"))
+        expect(empty.read("palettes")).toEqual({});
+        expect(empty.read("theme.active")).toBeUndefined();
+        expect(empty.read("theme.palette")).toBe("");
+        expect(empty.read("theme.active.ghostty")).toBeUndefined();
+        expect(() => empty.read("palettes.${theme.palette}.ghostty"))
             .toThrow("nonblank string");
 
         const missingSelection = resolve({
             theme: { palette: "missing", variant: "regular" },
             palettes: { catppuccin: { ghostty: "Catppuccin Mocha" } },
         });
-        expect(() => missingSelection.readPath("theme.active")).toThrow(
+        expect(() => missingSelection.read("theme.active")).toThrow(
             "Active palette 'missing' is not defined in 'palettes'. Defined palettes: catppuccin.",
         );
-        expect(missingSelection.readPath("theme.palette")).toBe("missing");
-        expect(() => missingSelection.readPath("theme.active.ghostty"))
+        expect(missingSelection.read("theme.palette")).toBe("missing");
+        expect(() => missingSelection.read("theme.active.ghostty"))
             .toThrow("Active palette 'missing' is not defined in 'palettes'");
-        expect(() => missingSelection.readPath("palettes.${theme.palette}.ghostty"))
+        expect(() => missingSelection.read("palettes.${theme.palette}.ghostty"))
             .toThrow("Active palette 'missing' is not defined in 'palettes'");
-        expect(missingSelection.readPath("palettes.catppuccin.ghostty")).toBe(
+        expect(missingSelection.read("palettes.catppuccin.ghostty")).toBe(
             "Catppuccin Mocha",
         );
     });
@@ -117,15 +146,15 @@ describe("inline palette resolution", () => {
             presets: { star: { colors: { "1": "magenta" } } },
             theme: "new",
         });
-        expect(effective.readPath("theme")).toBe("new");
-        expect(effective.readPath("palettes")).toEqual({});
-        expect(effective.readPath("presets.${font.face}.colors")).toEqual({
+        expect(effective.read("theme")).toBe("new");
+        expect(effective.read("palettes")).toEqual({});
+        expect(effective.read("presets.${font.face}.colors")).toEqual({
             "1": "magenta",
         });
 
         const nullable = resolve({ theme: null });
-        expect(nullable.readPath("theme")).toBeNull();
-        expect(nullable.readPath("palettes")).toEqual({});
+        expect(nullable.read("theme")).toBeNull();
+        expect(nullable.read("palettes")).toEqual({});
     });
 
     test("changes selections without mutating the original data", () => {
@@ -148,19 +177,30 @@ describe("inline palette resolution", () => {
         const first = resolve(firstSource);
         const second = resolve(secondSource);
 
-        expect(first.readPath("theme.active.ghostty")).toBe("Catppuccin Mocha");
-        expect(second.readPath("theme.active.ghostty")).toBe("Kanagawa Dragon");
+        expect(first.read("theme.active.ghostty")).toBe("Catppuccin Mocha");
+        expect(second.read("theme.active.ghostty")).toBe("Kanagawa Dragon");
         expect(firstSource).toEqual(firstBefore);
         expect(secondSource).toEqual(secondBefore);
-        expect(first.readPath("palettes")).not.toBe(sharedPalettes);
-        expect(second.readPath("palettes")).not.toBe(sharedPalettes);
+        expect(first.read("palettes")).not.toBe(sharedPalettes);
+        expect(second.read("palettes")).not.toBe(sharedPalettes);
 
-        const firstActive = first.readPath("theme.active") as JsonObject;
+        const firstActive = first.read("theme.active") as JsonObject;
         firstActive.ghostty = "Changed in effective view";
         expect(firstSource).toEqual(firstBefore);
         expect(sharedPalettes.catppuccin.ghostty).toBe("Catppuccin Mocha");
-        expect(second.readPath("theme.active.ghostty")).toBe("Kanagawa Dragon");
+        expect(second.read("theme.active.ghostty")).toBe("Kanagawa Dragon");
     });
+
+    test.each(["${literal}", "constructor", "__proto__"])(
+        "selects the literal own palette key %s without treating it as a path",
+        name => {
+            const effective = resolve({
+                theme: { palette: name },
+                palettes: { [name]: { ghostty: "Night" } },
+            });
+            expect(effective.read("active_palette", "ghostty")).toBe("Night");
+        },
+    );
 
     test("resolves nested variants and dotted palette names literally", () => {
         const name = "night.v2[0]\\alt";
@@ -174,11 +214,43 @@ describe("inline palette resolution", () => {
             },
         });
 
-        expect(effective.readPath("theme.active.zed.${theme.variant}")).toBe(
+        expect(effective.read("theme.active.zed.${theme.variant}")).toBe(
             "Night Italic",
         );
-        expect(effective.readPath("palettes.${theme.palette}.ghostty")).toBe("Night");
-        expect(Object.hasOwn(effective.readPath("palettes") as JsonObject, name)).toBe(true);
+        expect(effective.read("palettes.${theme.palette}.ghostty")).toBe("Night");
+        expect(Object.hasOwn(effective.read("palettes") as JsonObject, name)).toBe(true);
+    });
+
+    test.each([null, { ghostty: "Captured" }])("rejects a saved computed destination %#", active => {
+        expect(() => resolve({ theme: { active } })).toThrow("theme.active");
+    });
+});
+
+describe("PaletteResolver", () => {
+    test("combines isolated definitions and selects an entry from the returned collection", () => {
+        const night = { zed: { regular: "Night" } };
+        const dawn = { zed: { regular: "Dawn" } };
+        const source = config({ theme: { palette: "night" }, palettes: { dawn } });
+        const files = [{ name: "night", palette: night, path: "night.json" }];
+        const { palettes, selection } = new PaletteResolver(source, files).resolve();
+
+        expect(palettes).toEqual({ dawn, night });
+        expect(palettes.dawn?.zed).not.toBe(dawn.zed);
+        expect(palettes.night?.zed).not.toBe(night.zed);
+        expect(selection).toEqual({ state: "ready", value: night });
+        if (selection.state === "ready") expect(palettes.night).toBe(selection.value);
+        expect(source.read()).toEqual({ theme: { palette: "night" }, palettes: { dawn } });
+    });
+
+    test("distinguishes an absent selection from a missing named palette", () => {
+        const absent = new PaletteResolver(config({})).resolve();
+        const missing = new PaletteResolver(config({ theme: { palette: "missing" } })).resolve();
+
+        expect(absent.selection).toEqual({ state: "absent" });
+        expect(missing.selection).toEqual({
+            state: "unavailable",
+            reason: "Active palette 'missing' is not defined in 'palettes'. No palettes are defined.",
+        });
     });
 
     test.each([
@@ -196,9 +268,7 @@ describe("inline palette resolution", () => {
         [{ theme: { palette: null } }, "'theme.palette' must be a string"],
         [{ theme: { palette: 3 } }, "'theme.palette' must be a string"],
         [{ theme: { palette: {} } }, "'theme.palette' must be a string"],
-        [{ theme: { active: null } }, "theme.active"],
-        [{ theme: { active: { ghostty: "Captured" } } }, "theme.active"],
     ])("rejects invalid palette shape %#", (data, message) => {
-        expect(() => resolve(data as JsonValue)).toThrow(message);
+        expect(() => new PaletteResolver(config(data as JsonValue)).resolve()).toThrow(message);
     });
 });

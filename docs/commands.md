@@ -35,39 +35,182 @@ VISUAL="code --wait" bloom edit
 
 ## bloom peek
 
-**Usage** `bloom peek [-p] [-t] [-q <path>]...`
+**Usage** `bloom peek [paths...] [--flower] [--petal <name>] [--defaults] [--seeds] [--omit <field>] [--themes]`
 
-Prints the entire config or selected values. If the config is missing, Bloom creates it from the starter template. It leaves existing config and app files alone. A successful query checks the source value only. It doesn’t validate the destination or preview changes to a file.
+Run `bloom peek` to print the parsed main config. Bloom creates the starter config if the file is missing. Bare `peek` skips external files, seed validation and computed values, so you can still inspect the main config when an external definition is broken.
 
-With no flags, `bloom peek` prints the parsed on-disk config without loading external palette or petal files or adding the computed `theme.active` value. Any selected option builds one effective view for the command: inline `palettes` are combined with `~/.config/bloom/palettes/*.json`, inline `petals` are combined with `~/.config/bloom/petals/*.json` (filename stems supply petal names), and `theme.active` is computed in memory for the selected entry `palettes.${theme.palette}`. Mapping-only petal macros such as `active_palette` need a petal context, so `peek -q` uses the full `theme.active.<app>` path.
+Run `bloom peek --defaults` to see the computed paths and seeds bundled with your version of Bloom. Used alone, this flag also skips external files and seed validation. Bloom still reads the main config.
 
-| Option | What it prints |
+For other selections, Bloom loads inline and external definitions and computes `theme.active` for the current selection. You can check a mapping’s source without opening the destination or applying edits. The destination editor checks the value when you run `apply`.
+
+| Argument | What it does |
 | --- | --- |
-| *(none)* | The entire on-disk config as JSON. |
-| `-p`, `--petals` | The combined `petals` array from `config.json` and `~/.config/bloom/petals/*.json`, including mappings. |
-| `-t`, `--themes` | The combined `palettes` object from inline definitions and external files. |
-| `-q <path>`, `--query <path>` | The value at a config path in the effective view. May be repeated. Supports dot paths, array indexes like `petals[0].name`, `${...}` placeholders, and `theme.active`/`palettes`. |
+| `[paths...]` | Read config paths or seeds. Supports dot paths, indexes and `${...}` placeholders. |
+| `-f`, `--flower` | Print the complete `petals` array, with inline entries first and external files in filename order. |
+| `-p <name>`, `--petal <name>` | Used alone, print the complete petal definition. With other selections, validate the name and scope queries and user seeds to that petal. |
+| `--defaults` | List bundled templates under `computed` and `seeds`. The listing is the same for every petal. |
+| `-s`, `--seeds` | List user templates under `global` and `petals`. Excludes bundled definitions and petals without local seeds. |
+| `-o <field>`, `--omit <field>` | Hide a literal top-level field in `--flower` or single-petal output. Repeat to hide several fields. Missing keys are ignored. |
+| `-t`, `--themes` | Print the combined `palettes` object. |
+| `-q <path>`, `--query <path>` | Deprecated. Accepts a path and may be repeated. Prefer positional paths. |
 
-Examples:
+### Inspect petals and seeds
 
 ```sh
-bloom peek
-bloom peek -p
-bloom peek -t
-bloom peek -q 'font.face'
-bloom peek -q 'font.face' -q 'font.size'
-bloom peek -q 'theme.active.zed.${theme.variant}'
+bloom peek font.face font.size
+bloom peek --flower
+bloom peek -f -o mappings -o seeds
+bloom peek -p zed
+bloom peek -p zed --omit mappings
+bloom peek --defaults
+bloom peek --defaults --seeds
+bloom peek --seeds
+bloom peek -p zed --seeds
 ```
 
-For palette queries, variants, and moving palettes to files, see [Dynamic paths](./dynamic-paths.md#preview-with-peek).
+Both listings show templates without evaluating their targets. Try `bloom peek --defaults -p zed active_palette` to see the bundled templates followed by Zed’s resolved palette entry.
+
+With `-p zed`, `--seeds` keeps all global definitions alongside Zed’s local ones. If both define `font_features`, `bloom peek -p zed font_features` uses the local definition.
+
+`--omit` only filters displayed petal definitions. For example, `bloom peek -f -o mappings 'petals[0].mappings'` prints a summary of all petals and then the first petal’s full mappings. A seed listing or a path alone cannot be filtered with `--omit`.
+
+### Inspect font fallbacks
+
+In the [shared font example](./configuration.md#share-a-font-across-applications), `--seeds` shows both paths as written. A query with `-p ghostty` shows the value Ghostty receives for the selected family.
+
+```console
+$ bloom peek --seeds
+{
+  "global": {
+    "font_features": {
+      "path": "font.${petal.name}.features.${font.face}",
+      "fallback": "font.${petal.name}.features.default"
+    }
+  },
+  "petals": []
+}
+$ bloom peek -p ghostty font_features
+"liga,calt,cv01,cv02"
+```
+
+The following `apply` command updates both applications and saves Fira Code as the selected family. Since neither app has a Fira Code entry, each uses its own default. Ghostty receives a string and Zed receives an object.
+
+```console
+$ bloom apply -f "Fira Code"
+$ bloom peek -p ghostty font_features
+"calt"
+$ bloom peek -p zed font_features
+{
+  "calt": true
+}
+```
+
+Run `bloom apply -f Lilex` to switch back. To inspect the default values without changing any files, run `bloom peek font.ghostty.features.default font.zed.features.default`.
+
+### Inspect the active palette
+
+Use `bloom peek theme.active` to see the entire selected palette. To preview one mapping, pass its `from` path with the petal name. Single quotes protect placeholders from the shell.
+
+| Command | Result |
+| --- | --- |
+| `bloom peek -t` | Every available palette |
+| `bloom peek theme.active` | Every entry in the selected palette |
+| `bloom peek -p zed active_palette` | Zed’s entry, including any variants |
+| `bloom peek -p zed 'active_palette.${theme.variant}'` | Zed’s selected variant |
+| `bloom peek 'theme.active.zed.${theme.variant}'` | The same variant through the computed path |
+
+See [Built-in paths and seeds](./configuration.md#built-in-paths-and-seeds) for the bundled definitions, example output and more queries.
+
+### Migrating existing commands
+
+| Previous syntax | Current syntax | Compatibility |
+| --- | --- | --- |
+| `bloom peek --petals` | `bloom peek --flower` | The plural flag was removed. |
+| `bloom peek -p` | `bloom peek -f` | `-p` now requires one petal name. |
+| `bloom peek -q font.face` | `bloom peek font.face` | `-q` and `--query` still work. |
+
+The short flags depend on the command. In `peek`, `-f` lists petals and `-s` lists seeds. In `apply`, they set the font family and size.
 
 ### Output rules
 
-- Each selected value is serialized separately with `JSON.stringify(value, null, 2)`. Passing several flags or repeated `-q` options prints several JSON documents one after another.
-- Selections follow the option declaration order `petals`, `themes`, `query`, regardless of the order you typed the flags. Repeated queries keep the order you gave them. For example, `bloom peek --query font --petals` prints the petals first, then the font value.
-- With a static `--query`, a missing path prints `undefined` rather than failing. With placeholders, a missing reference or invalid path is an error. Palette or petal resolution errors such as a missing active palette, duplicate name, or malformed external file fail the command and print no partial results.
-- All queries are resolved before the first result is printed. If one query fails, nothing is printed.
-- When stdout supports color, JSON output is highlighted with ANSI colors. Color is disabled when `NO_COLOR` is set to a non-empty value or `TERM=dumb`, and is not emitted to redirected output unless color is forced.
+These examples use the following config with no external petals or palettes.
+
+```json
+{
+  "font": { "face": "Lilex", "size": 13, "fallback": null },
+  "fonts": {},
+  "seeds": { "family": "font.face" },
+  "petals": [],
+  "palettes": {}
+}
+```
+
+#### Result order
+
+Bloom prints each result separately in a fixed order, regardless of flag order. Bundled definitions come first, followed by user seeds, petals, palettes, legacy queries and positional paths. Repeated paths keep their order within each group.
+
+In this example, `[]` is the petal list and `{}` is the palette collection. The legacy `-q` query prints `13` before the two requests for `family`.
+
+```console
+$ bloom peek --themes --flower --seeds --defaults -q font.size family family
+{
+  "computed": {
+    "theme.active": "palettes.${theme.palette}"
+  },
+  "seeds": {
+    "active_palette": "theme.active.${petal.name}"
+  }
+}
+{
+  "global": {
+    "family": "font.face"
+  },
+  "petals": []
+}
+[]
+{}
+13
+"Lilex"
+"Lilex"
+```
+
+#### Missing paths and null values
+
+The config omits `font.weight`, so that static path prints `undefined`. The config explicitly sets `font.fallback` to `null`. Both queries succeed.
+
+```console
+$ bloom peek font.weight font.fallback
+undefined
+null
+```
+
+#### Failed queries
+
+Bloom resolves every query before printing any results. In both commands below, `font.size` exists, but the second query fails. Bloom writes only the error to stderr, leaves stdout empty and exits with status `1`.
+
+The first command needs a missing selector. The second finds `font.face` but cannot find the resulting path in the empty `fonts` object.
+
+```console
+$ bloom peek font.size 'fonts.${font.weight}'
+Error: Missing reference 'font.weight' in 'fonts.${font.weight}'.
+$ bloom peek font.size 'fonts.${font.face}'
+Error: Bloom config path 'fonts.Lilex' resolved from 'fonts.${font.face}' does not exist.
+```
+
+Single quotes keep the shell from expanding the placeholders. See [Seed problems](./troubleshooting.md#seed-problems) for help tracing a failed lookup.
+
+#### Formatting and color
+
+Bloom indents JSON with two spaces and adds color when the terminal supports it. Set `NO_COLOR` to a nonempty value or use `TERM=dumb` to get plain output.
+
+```console
+$ NO_COLOR=1 bloom peek font
+{
+  "face": "Lilex",
+  "size": 13,
+  "fallback": null
+}
+```
 
 ## bloom apply
 
@@ -94,7 +237,7 @@ bloom apply -f "JetBrains Mono"
 
 With the [dynamic paths example](./dynamic-paths.md), `bloom apply -t kanagawa -v italic` switches palettes and variant. The `-t` flag means **theme** for `apply` and **list palettes** for `peek`.
 
-Overrides take effect in memory before the effective view is built and before `${...}` placeholders are resolved, so mappings see the new values during this run. Mapping `from` paths may also use the petal-scoped `active_palette` macro. Only requested overrides are saved to `~/.config/bloom/config.json`, and only after every petal has updated successfully. Computed `theme.active` data and external palette or petal entries are never copied into the config file. If palette or petal resolution, any mapping, or any staging step fails, the config file and app files are not updated. If a write fails during the final commit, earlier petals may already be updated, but the config file is not updated.
+Overrides take effect in memory before the effective view is built and before `${...}` placeholders are resolved, so mappings see the new values during this run. Mappings can read global and local seeds, including the built-in `active_palette`. Only requested overrides are saved to `~/.config/bloom/config.json`, and only after every petal has updated successfully. Computed `theme.active` data and external palette or petal entries are never copied into the config file. If palette or petal resolution, any mapping, or any staging step fails, the config file and app files are not updated. If a write fails during the final commit, earlier petals may already be updated, but the config file is not updated.
 
 ## Global options
 

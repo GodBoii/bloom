@@ -3,8 +3,8 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JsonContent, type JsonObject, type JsonValue } from "../models/Contents/JsonContent";
-import { PetalLoader } from "../services/PetalLoader";
-import { PetalResolver } from "../services/PetalResolver";
+import { PetalLoader } from "../services/Petals/PetalLoader";
+import { PetalResolver } from "../services/Petals/PetalResolver";
 
 let root: string;
 
@@ -187,5 +187,45 @@ describe("external petal files", () => {
         await expect(new PetalLoader(brokenDirectory).load()).rejects.toThrow(
             `Cannot read petal file '${brokenPath}'`,
         );
+    });
+});
+
+describe("Petal registration", () => {
+    test("keeps blank and repeated inline entries in order and reports the first conflicting origin", () => {
+        const blank = { name: "", path: "", mappings: [] };
+        const zed = { name: "zed", path: "first.json", mappings: [{ from: "font", to: "font" }] };
+        const petals = [blank, zed, blank, { ...zed, path: "second.json" }];
+        const source = config({ petals });
+        const other = { name: "app", path: "app.json", petal: { ...zed, name: "app" } };
+
+        const effective = new PetalResolver(source, [other]).resolve();
+        expect(effective.read("petals")).toEqual([...petals, other.petal]);
+        expect(effective.read("petals[4]")).not.toBe(other.petal);
+        expect(source.read("petals")).toHaveLength(4);
+
+        const duplicate = { name: "zed", path: "zed.json", petal: zed };
+        expect(() => new PetalResolver(source, [duplicate], "config.json").resolve())
+            .toThrow(/config\.json.*petals\[1\].*zed\.json/);
+    });
+});
+
+describe("External petal seeds", () => {
+    test("reports malformed templates before the generic petal shape error", async () => {
+        const path = join(root, "zed.json");
+        await writeFile(path, JSON.stringify({ seeds: { family: 3 } }));
+        await expect(new PetalLoader(root).load()).rejects.toThrow(`Invalid seed 'family' in '${path}'`);
+    });
+
+    test("keeps a prototype key visible for validation and retains the external origin", async () => {
+        const path = join(root, "zed.json");
+        await writeFile(path, JSON.stringify({
+            path: "~/editor.json", seeds: { ["__proto__"]: "font.face" },
+            mappings: [{ from: "font.face", to: "family" }],
+        }));
+        const files = await new PetalLoader(root).load();
+        const source = config({ petals: [{ name: "", path: "", mappings: [] }] });
+        const { content, origins } = new PetalResolver(source, files, "main.json").resolveWithOrigins();
+        expect(origins).toEqual(["main.json ('petals[0]')", path]);
+        expect(Object.hasOwn(content.read<JsonObject>("petals[1].seeds")!, "__proto__")).toBe(true);
     });
 });
