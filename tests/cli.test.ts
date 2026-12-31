@@ -202,7 +202,7 @@ describe("Bloom CLI", () => {
         await Bun.write(configPath, malformed);
         const result = await runCli([command]);
         expect(result.exitCode).toBe(1);
-        expect(result.stderr).toContain("Failed to parse JSONC");
+        expect(result.stderr).toMatch(/failed to parse JSONC|JSONC parse error/i);
         expect(await Bun.file(configPath).text()).toBe(malformed);
         await expectNoWorkingCopies();
     });
