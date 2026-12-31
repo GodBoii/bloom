@@ -229,7 +229,7 @@ Bloom updates files without reloading running apps. If an app still shows the ol
 | `-t`, `--theme <name>` | `theme.palette` | string | Select a palette name before resolving mappings. |
 | `-v`, `--variant <name>` | `theme.variant` | string | Override the palette variant while applying. |
 
-Pass each override once, with a value. Bloom rejects repeated overrides before writing any files. Mixing short and long forms, as in `-s 12 --size 14`, also counts as a repeat. Use a finite number for `--size`. The current CLI can save unexpected values if an argument is missing or invalid.
+Pass each override once, with a value. Bloom rejects repeated overrides before writing any files. Mixing short and long forms, as in `-s 12 --size 14`, also counts as a repeat. Omitting the value of `--font`, `--theme` or `--variant` is an argument error and leaves the saved selection and app files unchanged. Use a finite number for `--size`; missing or invalid sizes can currently save unexpected values.
 
 This example sets the font, applies all mappings, and saves the new font after the app files have been updated.
 

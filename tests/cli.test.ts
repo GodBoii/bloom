@@ -460,11 +460,12 @@ describe("Bloom CLI", () => {
         expect(await Bun.file(join(folder, backup)).text()).toBe(original);
     });
 
-    test.each(["-f", "--font"])("rejects apply %s without a value before writing any files", async (flag) => {
+    test.each(["-f", "--font", "-t", "--theme", "-v", "--variant"])("rejects apply %s without a value before writing any files", async (flag) => {
         const path = join(cwd, "settings.json");
         const settings = '{"font":"Original"}';
         const config = JSON.stringify({
             font: { face: "Mono" },
+            theme: { palette: "ocean", variant: "dark" },
             petals: [{ name: "editor", path, mappings: [{ from: "font.face", to: "font" }] }],
         });
         await Bun.write(configPath, config);
@@ -475,7 +476,7 @@ describe("Bloom CLI", () => {
             expect(result.exitCode).not.toBe(0);
             // Yargs translates the error, but the last line still names the option.
             const message = result.stderr.trim().split("\n").at(-1);
-            expect(message).toMatch(flag === "-f" ? /\bf\b/ : /\bfont\b/);
+            expect(message).toMatch(new RegExp(`\\b${flag.replace(/^-+/, "")}\\b`));
             expect(await Bun.file(configPath).text()).toBe(config);
             expect(await Bun.file(path).text()).toBe(settings);
             expect(await Bun.file(join(root, tempName, "editor", "previous.json")).exists()).toBe(false);
