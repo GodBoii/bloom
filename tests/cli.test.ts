@@ -726,9 +726,46 @@ palette = 'old' # active palette
         }
     });
 
+    test("rejects invalid UTF-8 in a Ghostty comment before committing any petal", async () => {
+        const first = join(cwd, "first.json");
+        const terminal = join(cwd, "terminal.conf");
+        const firstBackup = join(root, tempName, "first", "previous.json");
+        const terminalBackup = join(root, tempName, "terminal", "previous.conf");
+        const original = Buffer.concat([
+            Buffer.from("font-size = 12\n# "),
+            Buffer.from([0xff]),
+            Buffer.from("\n"),
+        ]);
+        const source = JSON.stringify({
+            font: { size: 12 },
+            petals: [
+                { name: "first", path: first, mappings: [{ from: "font.size", to: "size" }] },
+                { name: "terminal", path: terminal, format: "ghostty", mappings: [{ from: "font.size", to: "font-size" }] },
+            ],
+        });
+        await Bun.write(configPath, source);
+        await Bun.write(first, "{}");
+        await Bun.write(terminal, original);
+        for (const backup of [firstBackup, terminalBackup]) {
+            await mkdir(dirname(backup), { recursive: true, mode: 0o700 });
+            await Bun.write(backup, "existing backup");
+        }
+
+        const result = await runCli(["apply", "-s", "17"]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("terminal");
+        expect(result.stderr).toContain("UTF-8");
+        expect(await Bun.file(first).text()).toBe("{}");
+        expect(Buffer.from(await Bun.file(terminal).arrayBuffer())).toEqual(original);
+        expect(await Bun.file(firstBackup).text()).toBe("existing backup");
+        expect(await Bun.file(terminalBackup).text()).toBe("existing backup");
+        expect(await Bun.file(configPath).text()).toBe(source);
+        await expectNoWorkingCopies();
+    });
+
     test("applies a Ghostty petal without reformatting it", async () => {
         const settings = join(cwd, "ghostty-config");
-        const original = "# Keep this comment\r\nfont-size  =  12\r\ntheme = Koda";
+        const original = "# Keep café and \uFFFD\r\nfont-size  =  12\r\ntheme = Koda";
         const petalName = `ghostty-${crypto.randomUUID()}`;
         const petals = [{
             name: petalName,
