@@ -74,7 +74,7 @@ tests/                      CLI workflows, resolution, formatting and editor tes
 
 `index.ts` checks for an empty argument list and shows help; otherwise `cli/index.ts` hands parsing to yargs and wraps each command in `run()`, which converts thrown errors into `Error: ...` messages via `report()`.
 
-Every real command creates a `Bloom` instance with `Bloom.create()`:
+The `peek` and `apply` commands create a `Bloom` instance with `Bloom.create()`:
 
 1. `fh.init()` creates the temp directory and seeds `~/.config/bloom/config.json` from `config/base.json` if missing.
 2. `new JsonEditor().clone(fh.CONFIG_PATH)` reads the config, parses it as JSONC, captures a snapshot, and creates a temporary working copy.
@@ -100,7 +100,7 @@ The palette selection can be ready, absent or unavailable. A ready selection sup
 
 ### `bloom edit`
 
-`Bloom.open(editor)` resolves the editor and spawns it on the original config path, inheriting stdio, then waits for the exit code. No in-memory editing is involved. `edit` does not load external palette or petal files, so a broken external file cannot block access to the main config.
+`Bloom.edit(editor)` calls `fh.init()` to seed a missing config, then spawns the editor on the original path and waits for it to exit. It neither parses nor clones the main config, so an interrupted edit can be repaired. External palette and petal files are not loaded either.
 
 ### `bloom peek`
 

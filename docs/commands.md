@@ -13,7 +13,7 @@ In an interactive terminal at least 60 columns wide, the menu includes an ASCII 
 
 **Usage** `bloom edit [-e <editor>]`
 
-Opens `~/.config/bloom/config.json` in an editor and waits for it to exit. If the config file is missing, Bloom creates it from the starter config before launching the editor. `bloom edit` does not load external palette or petal files or resolve mappings, so a broken external file cannot block editing the main config.
+Opens `~/.config/bloom/config.json` in an editor and waits for it to exit. If the config file is missing, Bloom creates it from the starter config before launching the editor. An existing file opens even when it contains invalid JSONC: you can use `bloom edit` to repair it. The command does not load external palette or petal files or resolve mappings. `peek` and `apply` still reject malformed JSONC.
 
 | Option | What it does |
 | --- | --- |
