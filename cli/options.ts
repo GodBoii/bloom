@@ -48,12 +48,14 @@ export const apply = {
     theme: {
         alias: "t",
         type: "string",
+        requiresArg: true,
         configPath: "theme.palette",
         describe: "Override theme.palette with a defined palette name and apply"
     },
     variant: {
         alias: "v",
         type: "string",
+        requiresArg: true,
         configPath: "theme.variant",
         describe: "Override theme.variant for the active palette and apply"
     }
