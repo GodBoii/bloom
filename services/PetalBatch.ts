@@ -55,6 +55,9 @@ export class PetalBatch {
      * second petal starts from the first petal's staged result. The destination
      * and its backup remain unchanged until {@link commit}.
      *
+     * Backup paths that differ only in case or Unicode normalization collide
+     * even on case-sensitive hosts, so configurations remain portable.
+     *
      * @param petal The application file to edit and the format to use.
      * @param mappings Resolved values in the order the editor should apply them.
      * @throws If the format is unknown, the source cannot be read or parsed,
@@ -70,9 +73,7 @@ export class PetalBatch {
 
         const backupPath = petalBackupPath(petal, content.format);
         this.staged.push({ petal, content, backupPath }); // cleanup also owns rejected clones
-        // Treat case-only and equivalent Unicode spellings as conflicts even on
-        // case-sensitive hosts so a config is safe to use on macOS as well.
-        const key = backupPath.normalize("NFC").toLowerCase();
+        const key = backupPath.normalize().toLowerCase();
         const owner = this.backupOwners.get(key);
         if (owner !== undefined) {
             throw new Error(`Petals '${owner}' and '${petal.name}' share backup path '${backupPath}'. Rename one of the petals.`);
