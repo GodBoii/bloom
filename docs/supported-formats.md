@@ -70,6 +70,7 @@ These [Zed settings](https://zed.dev/docs/reference/all-settings) control the ed
 With the [example config](./configuration.md#petals), those mappings write `font-family = JetBrains Mono` and `font-size = 13`.
 
 - **Minimal changes.** Comments, blank lines, repeated keys, line endings, and spacing around the existing value are preserved. Bloom never reformats the whole file.
+- **UTF-8 input.** If the file contains invalid UTF-8, even in a comment, Bloom stops before changing any destination or replacing its backup. Convert the source to UTF-8 before retrying.
 - **Updates the last active assignment.** If `font-family` appears twice, the last uncommented assignment is updated. Lines starting with `#` are comments and are ignored, so a commented-out `# font-family = ...` is not updated.
 - **Appends when missing.** If a key is not present, Bloom adds `key = value` at the end of the file, matching the file's existing line endings. If the file has no trailing newline, one is added before the new line.
 - **Scalar values only.** Values must be a string, number, or boolean. Objects, arrays, and `null` fail with `Cannot convert the value for Ghostty setting '<key>' to text.` The value is written as single-line text and cannot have leading/trailing whitespace or line breaks.
