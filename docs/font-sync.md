@@ -61,16 +61,20 @@ JSON
 )
 ```
 
-The two lines under each heading are the Zed and Ghostty files, respectively:
+The output below shows the Zed file first and the Ghostty file second. Each
+successful `bloom apply` also prints `Applied 2 petals.` when both input and
+output are terminals. If either is redirected, those two summary lines are omitted.
 
 ```text
 Before
 {"buffer_font_family": "Menlo"}
 font-family = Fira Code
+Applied 2 petals.
 
 After apply
 {"buffer_font_family": "JetBrains Mono"}
 font-family = JetBrains Mono
+Applied 2 petals.
 
 After the override
 {"buffer_font_family": "Iosevka"}
