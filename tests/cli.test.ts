@@ -385,15 +385,17 @@ describe("Bloom CLI", () => {
     });
 
     test.each([
-        ["inline", "my-app", false],
-        ["case-only", "MY-APP", false],
-        ["external", "my-app", true],
+        ["inline", "my-app", false, ".json", ""],
+        ["case-only", "MY-APP", false, ".json", ""],
+        ["external", "my-app", true, ".json", ""],
+        ["Greek sigma", "my-app", false, ".Σ", ".σ"],
+        ["sharp S", "my-app", false, ".ẞ", ".ß"],
     ] as const)(
-        "rejects a backup collision (%s) before changing files", async (_case, secondName, external) => {
-            const first = join(cwd, "first.json");
-            const second = join(cwd, "second");
-            const backup = join(root, tempName, "my-app", "previous.json");
-            const firstPetal = { name: "my app", path: first, mappings: [{ from: "font.face", to: "font" }] };
+        "rejects a backup collision (%s) before changing files", async (_case, secondName, external, firstExt, secondExt) => {
+            const first = join(cwd, "a" + firstExt);
+            const second = join(cwd, "b" + secondExt);
+            const backup = join(root, tempName, "my-app", "previous" + firstExt);
+            const firstPetal = { name: "my app", path: first, format: "json", mappings: [{ from: "font.face", to: "font" }] };
             const secondPetal = { path: second, format: "json", mappings: firstPetal.mappings };
             const config = JSON.stringify({
                 font: { face: "original" },
@@ -414,7 +416,7 @@ describe("Bloom CLI", () => {
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain("'my app'");
             expect(result.stderr).toContain(`'${secondName}'`);
-            expect(result.stderr).toContain("previous.json");
+            expect(result.stderr).toContain("previous" + (secondExt || ".json"));
             expect(await Bun.file(first).text()).toBe('{"font":"first"}');
             expect(await Bun.file(second).text()).toBe('{"font":"second"}');
             expect(await Bun.file(backup).text()).toBe("earlier backup");

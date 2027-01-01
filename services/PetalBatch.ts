@@ -55,8 +55,10 @@ export class PetalBatch {
      * second petal starts from the first petal's staged result. The destination
      * and its backup remain unchanged until {@link commit}.
      *
-     * Backup paths that differ only in case or Unicode normalization collide
-     * even on case-sensitive hosts, so configurations remain portable.
+     * Backup paths are compared conservatively even on case-sensitive hosts.
+     * Lowercasing keeps case pairs such as ẞ/ß together; uppercasing the
+     * result also unifies context-dependent forms such as final ς and σ.
+     * Only the comparison key is normalized, not the on-disk backup name.
      *
      * @param petal The application file to edit and the format to use.
      * @param mappings Resolved values in the order the editor should apply them.
@@ -73,7 +75,7 @@ export class PetalBatch {
 
         const backupPath = petalBackupPath(petal, content.format);
         this.staged.push({ petal, content, backupPath }); // cleanup also owns rejected clones
-        const key = backupPath.normalize().toLowerCase();
+        const key = backupPath.normalize().toLowerCase().toUpperCase().normalize();
         const owner = this.backupOwners.get(key);
         if (owner !== undefined) {
             throw new Error(`Petals '${owner}' and '${petal.name}' share backup path '${backupPath}'. Rename one of the petals.`);
