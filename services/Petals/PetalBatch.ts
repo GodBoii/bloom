@@ -1,14 +1,20 @@
 import { realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
-import type { Petal } from "../models/BloomConfig";
-import type { FileContent } from "../models/Contents/FileContent";
-import type { JsonValue } from "../models/Contents/JsonContent";
-import { fileFromPath, petalBackupPath, resolveFilePath } from "../utils/file";
-import { GhosttyEditor } from "./Editors/GhosttyEditor";
-import { JsonEditor } from "./Editors/JsonEditor";
-import { TomlEditor } from "./Editors/TomlEditor";
+import type { Petal } from "../../models/BloomConfig";
+import type { FileContent } from "../../models/Contents/FileContent";
+import type { JsonValue } from "../../models/Contents/JsonContent";
+import { fileFromPath, petalBackupPath, resolveFilePath } from "../../utils/file";
+import { GhosttyEditor } from "../Editors/GhosttyEditor";
+import { JsonEditor } from "../Editors/JsonEditor";
+import { ShellEditor } from "../Editors/ShellEditor";
+import { TomlEditor } from "../Editors/TomlEditor";
 
-const editors = { json: new JsonEditor(), ghostty: new GhosttyEditor(), toml: new TomlEditor() };
+const editors = {
+    json: new JsonEditor(),
+    ghostty: new GhosttyEditor(),
+    shell: new ShellEditor(),
+    toml: new TomlEditor(),
+};
 
 /** A destination path paired with a copy of the value selected from Bloom's config. */
 export interface ResolvedMapping {
@@ -59,11 +65,12 @@ export class PetalBatch {
      * Lowercasing keeps case pairs such as ẞ/ß together; uppercasing the
      * result also unifies context-dependent forms such as final ς and σ.
      * Only the comparison key is normalized, not the on-disk backup name.
+     * A rejected clone is still tracked for cleanup.
      *
      * @param petal The application file to edit and the format to use.
      * @param mappings Resolved values in the order the editor should apply them.
      * @throws If the format is unknown, the source cannot be read or parsed,
-     * or the editor cannot apply a mapping or write the working file.
+     * a backup path is already claimed, or a mapping or working copy fails.
      */
     public async stage(petal: Petal, mappings: readonly ResolvedMapping[]): Promise<void> {
         const editor = this.editor(petal);
@@ -74,7 +81,7 @@ export class PetalBatch {
         const content = await editor.clone(source, petal.name);
 
         const backupPath = petalBackupPath(petal, content.format);
-        this.staged.push({ petal, content, backupPath }); // cleanup also owns rejected clones
+        this.staged.push({ petal, content, backupPath });
         const key = backupPath.normalize().toLowerCase().toUpperCase().normalize();
         const owner = this.backupOwners.get(key);
         if (owner !== undefined) {
@@ -124,6 +131,8 @@ export class PetalBatch {
     /**
      * Selects the editor for a petal. An empty or omitted format uses the
      * configured path's extension, even when the path is a symlink.
+     * Annotated shell files need an explicit `shell` format unless the
+     * configured path ends in `.shell`.
      *
      * @throws A {@link TypeError} if no editor supports the selected format.
      */

@@ -11,13 +11,19 @@ export class GhosttyEditor extends FileEditor<GhosttyContent> {
      * @param source The Ghostty config to read.
      * @param app An optional name for the working copy.
      * @returns Content containing the parsed lines and original source bytes.
-     * @throws If the source cannot be read.
+     * @throws If the source cannot be read or is not valid UTF-8.
      */
     protected override async parse(source: BunFile, app?: string): Promise<GhosttyContent> {
         const snapshot = await source.arrayBuffer();
-        const text = new TextDecoder().decode(snapshot);
+        const name = this.name(source, app);
+        let text: string;
+        try {
+            text = new TextDecoder("utf-8", { fatal: true }).decode(snapshot);
+        } catch (cause) {
+            throw new Error(`Ghostty config '${name}' is not valid UTF-8.`, { cause });
+        }
         const lines = parseGhosttyConfig(text);
 
-        return new GhosttyContent(this.name(source, app), lines, snapshot);
+        return new GhosttyContent(name, lines, snapshot);
     }
 }

@@ -15,7 +15,10 @@ Run `command -v bloom`. If it prints nothing or points to an old copy, check the
 
 ### Apply succeeds but nothing changes
 
-Run `bloom peek -p`. Bloom skips the empty starter petal. [Link an existing file](./configuration.md#petals), make sure its mappings read the settings you changed, and reload the app if needed.
+Run `bloom peek --flower` to find the petal’s destination path, then check the setting in that file.
+
+- **The file has the new value.** [Reload the app’s configuration](./how-apply-works.md#reloading-apps) or restart the app. For shell startup settings, open a new session.
+- **The file still has the old value.** Check that the petal points to the file the app uses and that its mappings read the settings you changed. Bloom skips the empty starter petal, so [link an existing file](./configuration.md#petals) if you haven’t already.
 
 ### I can’t open an invalid config
 
@@ -52,7 +55,7 @@ Check that the inline `petals` array (when present) and each external petal file
 - at least one mapping, each with non-blank `from` and `to` values
 - `format` omitted, empty, or a non-blank string.
 
-If you copied the starter petal to make a new one, fill in all of its required fields. For an external file in `~/.config/bloom/petals/<name>.json`, the filename supplies `name`, so the file must still have a nonblank `path` and at least one mapping. See [Configuration](./configuration.md#blank-petals-and-validation).
+A starter petal with a nonempty `seeds` map counts as configured. Fill in its required fields or remove the declarations from that entry. For an external file in `~/.config/bloom/petals/<name>.json`, the filename supplies `name`, so the file must still have a nonblank `path` and at least one mapping. See [Configuration](./configuration.md#blank-petals-and-validation).
 
 ### `Duplicate petal name '<name>' is defined in both ...`
 
@@ -64,7 +67,7 @@ Fix the petal file’s syntax or required fields. The filename stem supplies the
 
 ### `Unknown format '<format>' for petal '<name>'.`
 
-The petal's `format` is not one of `json`, `ghostty`, or `toml`. Check the spelling, or remove `format` to infer it from the file extension. See [Supported formats](./supported-formats.md).
+Check the spelling and capitalization of `format`. Valid names are `json`, `ghostty`, `toml` and `shell`. See [Supported formats](./supported-formats.md).
 
 ### `Unknown extension '.<ext>' for petal '<name>'. Set its format explicitly.`
 
@@ -89,11 +92,58 @@ The destination file in `path` does not exist or cannot be read. Bloom edits exi
 
 If you are looking for the pre-apply contents of a file, check `<system temp>/bloom-<uid>/<petal-name>/previous.<extension>`. The folder comes from the petal’s name. Use the configured file’s extension or, for extensionless files, its format. See [How apply works](./how-apply-works.md#backups) and [Files and environment](./files-and-environment.md).
 
+## Seed problems
+
+### A seed prints `undefined` or an unexpected value
+
+Start with the name of the petal that owns the mapping. For the [shared font example](./configuration.md#share-a-font-across-applications), compare the template with the value Zed receives.
+
+```sh
+bloom peek -p zed
+bloom peek -p zed --seeds
+bloom peek -p zed font_features
+bloom peek font.face font.zed.features
+```
+
+The first command shows the complete petal definition. The second lists global and local templates separately. If both scopes define the same name, the local declaration wins for that petal. Compare the third command’s result with the selected family and Zed’s feature table from the last command.
+
+Without `--petal`, a local seed or a global seed using `${petal.name}` in either path is inactive. Bloom chooses a target before reading any child fields. A missing static child prints `undefined` during a query and fails during `apply`.
+
+### Both seed targets are missing
+
+If Ghostty has neither a Fira Code entry nor a default, an attempt to switch to Fira Code fails with a message ending in the following diagnostic.
+
+```text
+Neither 'font.ghostty.features.Fira Code' nor fallback 'font.ghostty.features.default' exists.
+```
+
+Run `bloom peek font.ghostty.features` and check the spelling of both keys. Restore `"default": "calt"` in that table to cover all unlisted families, or add a `"Fira Code"` entry for this family alone. A failed `apply` leaves the previous family selected, so `bloom peek font.face` may show a different family from the one in the error.
+
+If the error says `Missing reference 'font.face'`, set `font.face` to a nonblank family name. Bloom needs that selector to construct the primary path before it can [choose a fallback](./dynamic-paths.md#seed-fallbacks).
+
+### `Unknown petal 'zed'.` or `Petal 'zed' is ambiguous.`
+
+Run `bloom peek --flower -o mappings` to see the combined list. Match the exact inline name or external filename stem, including dots and case. Multiple inline definitions can use the same name during `apply`, but `--petal` needs one match. Inspect an individual entry with `bloom peek 'petals[0]'` or give the entries distinct names.
+
+### `Invalid seed` or `Expected 'seeds' ... to be an object.`
+
+Check the file and inline index named in the error. Each `seeds` object maps [simple names](./configuration.md#scope-and-naming-rules) to nonblank path strings or objects with exactly two fields, `path` and `fallback`. Both fields must be nonblank paths. To use the literal value `"calt"`, store it in the config and point `fallback` to its location. Rename a seed that conflicts with a root field or bundled name.
+
+Bloom checks names and path syntax before it can list definitions. If `--seeds` fails, inspect the parsed main config with bare `bloom peek` or open the external file named in the error.
+
+### `Definition 'features' ... cannot reference seed 'font_features'.`
+
+A source path can expand one leading seed. Use `font_features` directly in a mapping’s `from` field. Both `path` and `fallback` must point to config data. Wrapping a seed name in `${...}` would look for a config field with that name.
+
+### `Use --omit when displaying a petal with --petal or --flower.`
+
+Use `bloom peek -p zed -o mappings` for one petal or `bloom peek -f -o mappings` for every petal. A path or `--seeds` changes what `--petal` selects. Omission only applies to displayed petal definitions.
+
 ## Palette problems
 
-### `The Bloom config defines 'theme.active' ...`
+### `Computed path 'theme.active' from 'config/default-seeds.json' is already defined.`
 
-Remove the saved `theme.active` field from `config.json`. It is a computed alias for the selected entry in top-level `palettes` (`palettes.${theme.palette}`), built in memory from `theme.palette` and the combined palette definitions. It is never persisted. Keeping it in the file is rejected so it cannot shadow the computed value.
+Remove the saved `theme.active` field from `config.json`, even if its value is `null`. Keep `theme.palette` as your selection. Bloom computes `theme.active` from the combined palettes each time it builds the effective view.
 
 ### `Duplicate palette name '<name>' is defined in both ...`
 
@@ -109,7 +159,7 @@ Inline `palettes` must be an object mapping nonblank palette names to JSON objec
 
 ### `Active palette '<name>' is not defined in 'palettes'. Defined palettes: ...`
 
-`theme.palette` names a non-empty palette that is not defined in either inline `palettes` or `~/.config/bloom/palettes/*.json`. Fix the selected name, add the missing palette definition, or choose one of the listed palettes. Direct mappings such as `"from": "theme.palette"` do not require the palette to exist and keep working. An empty `theme.palette` is allowed for starter and font-only configs, but a mapping that needs `theme.active` (including the petal-scoped `active_palette` macro) or a palette lookup will fail until you select a defined palette.
+`theme.palette` names a non-empty palette that is not defined in either inline `palettes` or `~/.config/bloom/palettes/*.json`. Fix the selected name, add the missing palette definition, or choose one of the listed palettes. Direct mappings such as `"from": "theme.palette"` do not require the palette to exist and keep working. An empty `theme.palette` is allowed for starter and font-only configs, but a mapping that needs `theme.active` (including the built-in `active_palette` seed) or a palette lookup will fail until you select a defined palette.
 
 ## Mapping and dynamic path problems
 
@@ -118,10 +168,10 @@ Inline `palettes` must be an object mapping nonblank palette names to JSON objec
 A mapping's `from` path did not resolve to a value. Test the path directly:
 
 ```sh
-bloom peek -q 'font.face'
+bloom peek font.face
 ```
 
-Remember that `bloom peek -q` prints `undefined` for a missing static path, while `bloom apply` treats a missing mapping source as an error. If the path contains placeholders, make sure the referenced keys exist and contain a non-blank string or nonnegative integer. For palette mappings, a missing `theme.active...` path (or an `active_palette` mapping macro that expands to one) usually means no palette is selected or that the petal name is missing from the palette; see [Palette problems](#palette-problems) and the errors in [Dynamic paths](./dynamic-paths.md#errors).
+For a mapping that uses a local or contextual seed, include its petal name in the query. For example, run `bloom peek -p ghostty active_palette`. If the result is `undefined`, check `bloom peek theme.palette` and `bloom peek -t` to confirm that the selected palette contains a `ghostty` entry. See [Palette problems](#palette-problems) and [Dynamic path errors](./dynamic-paths.md#errors).
 
 ### `Missing reference '<name>' in '<template>'.`
 
@@ -156,6 +206,22 @@ Ghostty values must be a string, number, or boolean. Objects, arrays, and `null`
 ### `Ghostty setting '<key>' requires a single-line string without surrounding whitespace.` / `Invalid Ghostty setting key '<key>'.`
 
 Ghostty values are written as single-line text with no leading or trailing whitespace. Keys cannot be empty, contain `=`, line breaks, or surrounding whitespace, or start with `#`.
+
+### `Shell configuration must contain valid UTF-8.`
+
+Bloom could not decode the destination file as UTF-8. Check its encoding in your editor and save it as UTF-8 before running `bloom apply` again. Bloom preserves an existing UTF-8 byte order mark.
+
+A decoding failure leaves destination files, backups and saved selections unchanged.
+
+### Unknown or duplicate shell annotation
+
+Match `to` to exactly one trailing marker in the destination. For example, `"to": "size"` matches `FONT_SIZE=12  # bloom:size`. Check the capitalization and spacing. Full-line comments are ignored. Every marker key must be unique in the file, even in separate conditional blocks.
+
+### Unsupported shell annotation or value
+
+Check the [supported lines for your shell](./supported-formats.md#supported-lines). Use a single literal, such as `COLOR=blue # bloom:color` in Bash or `set -g COLOR "blue" # bloom:color` in Fish. If a Fish assignment repeats a flag, remove the duplicate before applying again.
+
+Check both the existing literal and the replacement. If a value contains spaces or a leading hash, quote the existing literal in the file. Bloom keeps those quotes. Expressions, substitutions, objects, arrays and `null` cannot be mapped.
 
 ### Invalid JSON, JSONC, or TOML syntax
 

@@ -14,8 +14,9 @@ Bloom is a command-line tool for sharing settings across apps. For example, your
 
 1. [Install Bloom](./installation.md) on macOS or Linux with Git and Bun.
 2. Run `bloom edit` to open [your config](./configuration.md). A **petal** links one existing app file to Bloom. Petals can live in the `petals` array in `config.json` or in `~/.config/bloom/petals/<name>.json`.
-3. Run `bloom peek -q 'font.face'` to check the saved font name. This only shows the source value. It doesn’t check the app file or show a diff.
-4. When you’re ready, run `bloom apply` to update all configured petals. Reload your apps if needed.
+3. Run `bloom peek font.face` to check the saved font name. This only shows the source value. It doesn’t check the app file or show a diff.
+4. Run `bloom apply` to update the linked config files.
+5. Some apps pick up changes automatically. For others, [reload the configuration or restart the app](./how-apply-works.md#reloading-apps).
 
 Here’s one entry for the `petals` array. Use the path to your own Ghostty file.
 
@@ -36,7 +37,11 @@ That mapping reads `font.face` from Bloom's config and writes it to `font-family
 - **One file per petal or palette:** save each petal as `~/.config/bloom/petals/<name>.json` and each palette as `~/.config/bloom/palettes/<name>.json`. The filenames supply their names, so petal files can omit `name`.
 - **Mixed:** combine inline entries with files in either folder. Bloom merges them in memory.
 
-In a petal mapping, `active_palette` is a petal-scoped macro for the selected palette’s value for that petal. For a petal named `ghostty`, `"from": "active_palette"` reads `theme.active.ghostty`; for a petal named `zed`, `"from": "active_palette.${theme.variant}"` reads `theme.active.zed.${theme.variant}`:
+## Reuse paths with seeds
+
+A [seed](./configuration.md#seeds) gives a path a name. For example, add `"seeds": { "family": "font.face" }` to your main config to use `family` in mappings and run `bloom peek family` to check its value. You can also keep a seed local to one petal.
+
+Bloom provides `active_palette` for the selected palette’s entry for each app. In a Zed mapping, `active_palette.${theme.variant}` picks the current Zed variant.
 
 ```json
 {
@@ -48,11 +53,11 @@ In a petal mapping, `active_palette` is a petal-scoped macro for the selected pa
 }
 ```
 
-See [Configuration](./configuration.md#configuration-styles) for a complete inline multi-petal example and [The `active_palette` macro](./configuration.md#the-active_palette-macro) for the expansion rules.
+With this petal and a [palette configured](./dynamic-paths.md#share-one-theme-across-apps), preview the setting with `bloom peek -p zed 'active_palette.${theme.variant}'`. Run `bloom peek --seeds` to list your own definitions.
 
 ## Before you apply
 
-Bloom supports [JSON, JSONC, Ghostty, and TOML](./supported-formats.md). It prepares all edits before changing any app files, then backs up and writes each file in order. A write failure can leave some files updated. [Backups](./how-apply-works.md#backups) live in temporary storage and the next run can replace them.
+Bloom supports [JSON, JSONC, Ghostty, TOML, and annotated shell files](./supported-formats.md). It prepares all edits before changing any app files, then backs up and writes each file in order. A write failure can leave some files updated. [Backups](./how-apply-works.md#backups) live in temporary storage and the next run can replace them.
 
 ## Where to next
 
@@ -61,7 +66,7 @@ Bloom supports [JSON, JSONC, Ghostty, and TOML](./supported-formats.md). It prep
 - [Dynamic paths](./dynamic-paths.md) — reuse one value across petals.
 - [How apply works](./how-apply-works.md) — staging, backups, symlinks, and failure behavior.
 - [Commands](./commands.md) — every command, flag, and output rule.
-- [Supported formats](./supported-formats.md) — JSON, Ghostty, TOML, and how Bloom picks one.
+- [Supported formats](./supported-formats.md) — how Bloom selects an editor and updates each file, including annotated shell files.
 - [Files and environment](./files-and-environment.md) — config locations and environment variables.
 - [Troubleshooting](./troubleshooting.md) — diagnose common errors.
 - [Architecture](./architecture.md) — how the CLI and editors fit together.
